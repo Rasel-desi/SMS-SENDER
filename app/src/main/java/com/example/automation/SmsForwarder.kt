@@ -1,0 +1,754 @@
+package com.example.automation
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Telephony
+import android.telephony.SmsManager
+import androidx.core.content.ContextCompat
+import com.example.data.AutoMessageRepository
+import com.example.data.ContactGroupEntity
+import com.example.data.ForwardChannel
+import com.example.data.IncomingSmsEntity
+import com.example.data.LogStatus
+import com.example.data.MessageLogEntity
+import com.example.data.RecipientEntity
+import com.example.data.SimSlotFilter
+import com.example.data.SmsForwardRuleEntity
+import com.example.data.SmsSendStatus
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+
+data class ResolvedForwardTarget(
+  val recipientName: String,
+  val whatsAppPhone: String = "",
+  val smsPhone: String = "",
+  val imoPhone: String = "",
+  val telegramPhone: String = "",
+  val messengerTarget: String = "",
+  val viberPhone: String = "",
+  val targetEmail: String = "",
+  val telegramHandle: String = "",
+  val fallbackPhone: String = "",
+) {
+  fun destinationForChannel(channel: ForwardChannel): String =
+    when (channel) {
+      ForwardChannel.WHATSAPP,
+      ForwardChannel.WHATSAPP_BUSINESS -> whatsAppPhone.ifBlank { fallbackPhone }
+      ForwardChannel.SMS -> smsPhone.ifBlank { fallbackPhone }
+      ForwardChannel.IMO -> imoPhone.ifBlank { fallbackPhone }
+      ForwardChannel.TELEGRAM ->
+        telegramHandle.ifBlank { telegramPhone.ifBlank { fallbackPhone } }
+      ForwardChannel.MESSENGER -> messengerTarget.ifBlank { fallbackPhone }
+      ForwardChannel.VIBER -> viberPhone.ifBlank { fallbackPhone }
+      ForwardChannel.EMAIL -> targetEmail
+    }
+
+  fun phoneForChannel(channel: ForwardChannel): String =
+    when (channel) {
+      ForwardChannel.WHATSAPP,
+      ForwardChannel.WHATSAPP_BUSINESS -> whatsAppPhone.ifBlank { fallbackPhone }
+      ForwardChannel.SMS -> smsPhone.ifBlank { fallbackPhone }
+      ForwardChannel.IMO -> imoPhone.ifBlank { fallbackPhone }
+      ForwardChannel.TELEGRAM -> telegramPhone.ifBlank { fallbackPhone }
+      ForwardChannel.MESSENGER -> messengerTarget.ifBlank { fallbackPhone }
+      ForwardChannel.VIBER -> viberPhone.ifBlank { fallbackPhone }
+      ForwardChannel.EMAIL -> ""
+    }
+}
+
+object SmsForwarder {
+  fun hasReceiveSmsPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) ==
+      PackageManager.PERMISSION_GRANTED
+
+  fun hasReadSmsPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS) ==
+      PackageManager.PERMISSION_GRANTED
+
+  fun hasIncomingSmsPermissions(context: Context): Boolean =
+    hasReceiveSmsPermission(context) && hasReadSmsPermission(context)
+
+  fun hasSendSmsPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) ==
+      PackageManager.PERMISSION_GRANTED
+
+  fun buildContentKey(sender: String, body: String, timestampMillis: Long): String {
+    val bucket = timestampMillis / 10_000L
+    return "${sender.trim()}_${bucket}_${body.hashCode()}"
+  }
+
+  fun countReadyMembers(
+    members: List<RecipientEntity>,
+    channelOverride: ForwardChannel?,
+  ): Int =
+    members.count { member ->
+      val channel = channelOverride ?: member.preferredPlatform
+      when (channel) {
+        ForwardChannel.EMAIL ->
+          member.email.trim().let { it.contains("@") && it.contains(".") }
+        ForwardChannel.TELEGRAM ->
+          member.telegramHandle.isNotBlank() ||
+            member.phoneDigits.filter { it.isDigit() }.length >= 6
+        ForwardChannel.MESSENGER ->
+          member.messengerTarget.trim().length >= 3 ||
+            member.phoneDigits.filter { it.isDigit() }.length >= 6
+        else -> member.phoneDigits.filter { it.isDigit() }.length >= 6
+      }
+    }
+
+  private suspend fun waitForTicketCompletion(context: Context, maxWaitMs: Long = 5_500L) {
+    val start = System.currentTimeMillis()
+    while (AutoSendStateManager.getActiveTicket(context) != null &&
+      System.currentTimeMillis() - start < maxWaitMs
+    ) {
+      delay(250L)
+    }
+    // Allow Accessibility autoReturn (900ms + 350ms) to complete before arming the next target
+    delay(1_400L)
+  }
+
+  fun resolveTargetsForRule(
+    rule: SmsForwardRuleEntity,
+    groupMembers: List<RecipientEntity> = emptyList(),
+  ): List<ResolvedForwardTarget> {
+    if (rule.groupId != null) {
+      return groupMembers.map { member ->
+        ResolvedForwardTarget(
+          recipientName = member.displayName,
+          whatsAppPhone = member.phoneDigits,
+          smsPhone = member.phoneDigits,
+          imoPhone = member.phoneDigits,
+          telegramPhone = member.phoneDigits,
+          messengerTarget = member.messengerTarget.ifBlank { member.phoneDigits },
+          viberPhone = member.phoneDigits,
+          targetEmail = member.email,
+          telegramHandle = member.telegramHandle,
+          fallbackPhone = member.phoneDigits,
+        )
+      }
+    }
+    return listOf(
+      ResolvedForwardTarget(
+        recipientName = rule.targetName,
+        whatsAppPhone = rule.whatsAppPhone,
+        smsPhone = rule.smsPhone,
+        imoPhone = rule.imoPhone,
+        telegramPhone = rule.telegramPhone,
+        messengerTarget = rule.messengerTarget,
+        viberPhone = rule.viberPhone,
+        targetEmail = rule.targetEmail,
+        telegramHandle = rule.telegramHandle,
+        fallbackPhone = rule.targetPhone,
+      )
+    )
+  }
+
+  suspend fun syncDeviceInboxSms(context: Context, repository: AutoMessageRepository, limit: Int = 50) =
+    withContext(Dispatchers.IO) {
+      if (!hasReadSmsPermission(context)) return@withContext
+      val imported = mutableListOf<IncomingSmsEntity>()
+      try {
+        context.contentResolver
+          .query(
+            Telephony.Sms.Inbox.CONTENT_URI,
+            arrayOf(
+              Telephony.Sms.ADDRESS,
+              Telephony.Sms.BODY,
+              Telephony.Sms.DATE,
+              Telephony.Sms.SUBSCRIPTION_ID,
+            ),
+            null,
+            null,
+            "${Telephony.Sms.DATE} DESC",
+          )
+          ?.use { cursor ->
+            val addrIdx = cursor.getColumnIndex(Telephony.Sms.ADDRESS)
+            val bodyIdx = cursor.getColumnIndex(Telephony.Sms.BODY)
+            val dateIdx = cursor.getColumnIndex(Telephony.Sms.DATE)
+            val subIdx = cursor.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
+            var count = 0
+            while (cursor.moveToNext() && count < limit) {
+              val sender = if (addrIdx >= 0) cursor.getString(addrIdx) ?: "Unknown" else "Unknown"
+              val body = if (bodyIdx >= 0) cursor.getString(bodyIdx) ?: "" else ""
+              val date = if (dateIdx >= 0) cursor.getLong(dateIdx) else System.currentTimeMillis()
+              val subId = if (subIdx >= 0) cursor.getInt(subIdx) else -1
+              val simSlot = SimSlotResolver.resolveSimSlotFromSubscriptionId(context, subId)
+              if (body.isNotBlank()) {
+                imported.add(
+                  IncomingSmsEntity(
+                    smsContentKey = buildContentKey(sender, body, date),
+                    sender = sender,
+                    body = body,
+                    receivedAt = date,
+                    simSlotIndex = simSlot,
+                    sendStatus = SmsSendStatus.NOT_SENT,
+                    statusDetail = "Synced from device SMS inbox",
+                    updatedAt = date,
+                  )
+                )
+                count++
+              }
+            }
+          }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+      } catch (_: Exception) {
+        return@withContext
+      }
+      if (imported.isNotEmpty()) {
+        try {
+          repository.insertIncomingSmsAllIgnore(imported)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+          throw e
+        } catch (_: Exception) {}
+      }
+    }
+
+  fun matchesRule(
+    rule: SmsForwardRuleEntity,
+    sender: String,
+    body: String,
+    simSlotIndex: Int = 0,
+  ): Boolean {
+    if (!rule.isEnabled) return false
+
+    when (rule.simSlotFilter) {
+      SimSlotFilter.ALL -> Unit
+      SimSlotFilter.SIM_1 -> if (simSlotIndex != 1) return false
+      SimSlotFilter.SIM_2 -> if (simSlotIndex != 2) return false
+    }
+
+    val senderFilter = rule.senderFilter.trim()
+    if (senderFilter.isNotEmpty()) {
+      val tokens = senderFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val cleanSender = sender.filter { it.isLetterOrDigit() }.lowercase()
+      val matchedSender =
+        tokens.any { token ->
+          val cleanToken = token.filter { it.isLetterOrDigit() }.lowercase()
+          sender.contains(token, ignoreCase = true) ||
+            (cleanToken.isNotEmpty() && cleanSender.contains(cleanToken))
+        }
+      if (!matchedSender) return false
+    }
+
+    val keywordFilter = rule.keywordFilter.trim()
+    if (keywordFilter.isNotEmpty()) {
+      val keywords = keywordFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val matchedKeyword = keywords.any { kw -> body.contains(kw, ignoreCase = true) }
+      if (!matchedKeyword) return false
+    }
+
+    return true
+  }
+
+  fun formatForwardedBody(
+    rule: SmsForwardRuleEntity,
+    sender: String,
+    body: String,
+    simSlotIndex: Int = 0,
+  ): String {
+    return if (rule.includeSenderHeader) {
+      val simTag = if (simSlotIndex in 1..2) " (SIM $simSlotIndex)" else ""
+      "📩 SMS from $sender$simTag\n\n$body"
+    } else {
+      body
+    }
+  }
+
+  suspend fun forwardIncomingSms(
+    context: Context,
+    repository: AutoMessageRepository,
+    sender: String,
+    body: String,
+    matchingRules: List<SmsForwardRuleEntity>,
+    incomingSmsId: Long = 0L,
+    simSlotIndex: Int = 0,
+  ) {
+    val autoReturn = repository.autoReturnAfterSend.first()
+    matchingRules.forEachIndexed { ruleIndex, rule ->
+      val now = System.currentTimeMillis()
+      val formattedText = formatForwardedBody(rule, sender, body, simSlotIndex)
+      val channels = rule.enabledChannels()
+      val groupMembers =
+        if (rule.groupId != null) repository.getRecipientsForGroup(rule.groupId) else emptyList()
+      val targets = resolveTargetsForRule(rule, groupMembers)
+
+      if (targets.isEmpty()) {
+        val emptyMsg = "Group '${rule.groupName.ifBlank { rule.targetName }}' has no contacts"
+        repository.insertLog(
+          MessageLogEntity(
+            recipientName = rule.groupName.ifBlank { rule.targetName },
+            recipientPhone = "",
+            messageText = formattedText,
+            status = LogStatus.FAILED,
+            detail = emptyMsg,
+            timestamp = now,
+          )
+        )
+        if (incomingSmsId > 0L) {
+          repository.updateIncomingSmsStatus(
+            id = incomingSmsId,
+            status = SmsSendStatus.FAILED,
+            detail = emptyMsg,
+            targetName = rule.groupName.ifBlank { rule.targetName },
+            targetPhone = "",
+            updatedAt = now,
+          )
+        }
+        return@forEachIndexed
+      }
+
+      var smsSentCount = 0
+      var waOpened = false
+      var autoArmed = false
+      val openedApps = mutableListOf<String>()
+      val errors = mutableListOf<String>()
+      var uiLaunchCount = 0
+      var lastLaunchHadAutoTap = false
+
+      if (ruleIndex > 0 && channels.any { it != ForwardChannel.SMS }) {
+        waitForTicketCompletion(context)
+      }
+
+      val appChannels = channels.filter { it != ForwardChannel.SMS }
+      val totalUiActions = targets.size * appChannels.size
+
+      if (ForwardChannel.SMS in channels) {
+        targets.forEach { target ->
+          val smsRes =
+            forwardOverSms(
+              context = context,
+              repository = repository,
+              targetName = target.recipientName,
+              smsTargetPhone = target.phoneForChannel(ForwardChannel.SMS),
+              formattedText = formattedText,
+              timestamp = now,
+            )
+          if (smsRes.first) {
+            smsSentCount++
+          } else if (smsRes.second.isNotBlank()) {
+            errors += "${target.recipientName}: ${smsRes.second}"
+          }
+        }
+      }
+
+      targets.forEachIndexed { memberIndex, target ->
+        appChannels.forEachIndexed { appIndex, channel ->
+          if (uiLaunchCount > 0) {
+            if (lastLaunchHadAutoTap) {
+              waitForTicketCompletion(context)
+            } else {
+              delay(1_500L)
+            }
+          }
+          val result =
+            forwardOverAppChannel(
+              context = context,
+              repository = repository,
+              ruleId = rule.id,
+              target = target,
+              channel = channel,
+              autoTapEnabled = rule.autoTapEnabled,
+              emailSubject = "SMS from $sender",
+              formattedText = formattedText,
+              autoReturn = autoReturn,
+              timestamp = now,
+              incomingSmsId = incomingSmsId,
+              alsoSentSms = smsSentCount > 0,
+              alwaysPostNotification = totalUiActions > 1,
+              notificationOffset = memberIndex * 10 + appIndex,
+            )
+          if (result.opened) {
+            uiLaunchCount++
+            lastLaunchHadAutoTap = result.autoArmed
+            if (channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS) {
+              waOpened = true
+            }
+            val label = channelDisplayName(channel)
+            if (label !in openedApps) openedApps += label
+            if (result.autoArmed) {
+              autoArmed = true
+            }
+          }
+          if (result.error.isNotBlank()) {
+            errors += result.error
+          }
+        }
+      }
+
+      val smsSentOk = smsSentCount > 0
+      if (incomingSmsId > 0L) {
+        val hasWhatsAppOnly =
+          appChannels.all {
+            it == ForwardChannel.WHATSAPP || it == ForwardChannel.WHATSAPP_BUSINESS
+          } && appChannels.isNotEmpty()
+        val newStatus =
+          when {
+            autoArmed -> SmsSendStatus.PENDING
+            smsSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_SMS
+            smsSentOk && openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
+            waOpened && hasWhatsAppOnly -> SmsSendStatus.OPENED_WHATSAPP
+            openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
+            smsSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_SMS
+            errors.isNotEmpty() -> SmsSendStatus.FAILED
+            else -> SmsSendStatus.OPENED_APP
+          }
+        val groupSuffix =
+          if (rule.groupId != null) " (${targets.size} contacts)" else ""
+        val detail =
+          when (newStatus) {
+            SmsSendStatus.SENT_SMS -> "Sent via SMS$groupSuffix"
+            SmsSendStatus.OPENED_WHATSAPP -> "Opened WhatsApp$groupSuffix"
+            SmsSendStatus.OPENED_APP -> {
+              val prefix = if (smsSentOk) "SMS + " else ""
+              "${prefix}Opened ${openedApps.joinToString(", ")}$groupSuffix"
+            }
+            SmsSendStatus.PENDING -> "Auto-send armed for ${openedApps.joinToString(", ")}$groupSuffix"
+            SmsSendStatus.FAILED -> errors.joinToString("; ")
+            else -> ""
+          }
+        val targetDisplay =
+          if (rule.groupId != null) {
+            "${targets.size} contacts"
+          } else {
+            channels
+              .map { targets.first().destinationForChannel(it) }
+              .firstOrNull { it.isNotBlank() }
+              ?: rule.targetPhone.ifBlank { rule.targetEmail }
+          }
+        repository.updateIncomingSmsStatus(
+          id = incomingSmsId,
+          status = newStatus,
+          detail = detail,
+          targetName =
+            if (rule.groupId != null) rule.groupName.ifBlank { rule.targetName }
+            else rule.targetName,
+          targetPhone = targetDisplay,
+          updatedAt = now,
+        )
+      }
+
+      repository.markSmsRuleForwarded(rule.id, now)
+    }
+  }
+
+  suspend fun sendMessageToGroup(
+    context: Context,
+    repository: AutoMessageRepository,
+    group: ContactGroupEntity,
+    members: List<RecipientEntity>,
+    channelOverride: ForwardChannel?,
+    messageText: String,
+    autoTapEnabled: Boolean,
+  ): Pair<Int, Int> {
+    val cleanMsg = messageText.trim()
+    if (cleanMsg.isBlank() || members.isEmpty()) return 0 to 0
+    val autoReturn = repository.autoReturnAfterSend.first()
+    val now = System.currentTimeMillis()
+    var successCount = 0
+    var failedCount = 0
+    var uiLaunchCount = 0
+    var lastLaunchHadAutoTap = false
+
+    members.forEachIndexed { index, member ->
+      val channel = channelOverride ?: member.preferredPlatform
+      val target =
+        ResolvedForwardTarget(
+          recipientName = "${member.displayName} [${group.name}]",
+          whatsAppPhone = member.phoneDigits,
+          smsPhone = member.phoneDigits,
+          imoPhone = member.phoneDigits,
+          telegramPhone = member.phoneDigits,
+          messengerTarget = member.messengerTarget.ifBlank { member.phoneDigits },
+          viberPhone = member.phoneDigits,
+          targetEmail = member.email,
+          telegramHandle = member.telegramHandle,
+          fallbackPhone = member.phoneDigits,
+        )
+
+      if (channel == ForwardChannel.SMS) {
+        val smsRes =
+          forwardOverSms(
+            context = context,
+            repository = repository,
+            targetName = target.recipientName,
+            smsTargetPhone = target.phoneForChannel(ForwardChannel.SMS),
+            formattedText = cleanMsg,
+            timestamp = now + index,
+          )
+        if (smsRes.first) successCount++ else failedCount++
+      } else {
+        if (uiLaunchCount > 0) {
+          if (lastLaunchHadAutoTap) {
+            waitForTicketCompletion(context)
+          } else {
+            delay(1_500L)
+          }
+        }
+        val result =
+          forwardOverAppChannel(
+            context = context,
+            repository = repository,
+            ruleId = 500L + group.id,
+            target = target,
+            channel = channel,
+            autoTapEnabled = autoTapEnabled,
+            emailSubject = group.name,
+            formattedText = cleanMsg,
+            autoReturn = autoReturn,
+            timestamp = now + index,
+            incomingSmsId = 0L,
+            alsoSentSms = false,
+            alwaysPostNotification = members.size > 1,
+            notificationOffset = index,
+          )
+        if (result.opened) {
+          uiLaunchCount++
+          lastLaunchHadAutoTap = result.autoArmed
+          successCount++
+        } else {
+          failedCount++
+        }
+      }
+    }
+    return successCount to failedCount
+  }
+
+  private fun channelDisplayName(channel: ForwardChannel): String =
+    when (channel) {
+      ForwardChannel.WHATSAPP -> "WhatsApp"
+      ForwardChannel.WHATSAPP_BUSINESS -> "WA Business"
+      ForwardChannel.SMS -> "SMS"
+      ForwardChannel.IMO -> "imo"
+      ForwardChannel.TELEGRAM -> "Telegram"
+      ForwardChannel.MESSENGER -> "Messenger"
+      ForwardChannel.VIBER -> "Viber"
+      ForwardChannel.EMAIL -> "Email"
+    }
+
+  private suspend fun forwardOverSms(
+    context: Context,
+    repository: AutoMessageRepository,
+    targetName: String,
+    smsTargetPhone: String,
+    formattedText: String,
+    timestamp: Long,
+  ): Pair<Boolean, String> {
+    if (smsTargetPhone.filter { it.isDigit() }.length < 6) {
+      val msg = "Missing phone number for SMS"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = targetName,
+          recipientPhone = smsTargetPhone,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = msg,
+          timestamp = timestamp,
+        )
+      )
+      return false to msg
+    }
+
+    if (!hasSendSmsPermission(context)) {
+      val msg = "SEND_SMS permission not granted"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = targetName,
+          recipientPhone = smsTargetPhone,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = msg,
+          timestamp = timestamp,
+        )
+      )
+      return false to msg
+    }
+
+    return try {
+      val smsManager: SmsManager? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+          context.getSystemService(SmsManager::class.java)
+        } else {
+          @Suppress("DEPRECATION")
+          SmsManager.getDefault()
+        }
+      if (smsManager == null) {
+        val msg = "SMS service unavailable on this device"
+        repository.insertLog(
+          MessageLogEntity(
+            recipientName = targetName,
+            recipientPhone = smsTargetPhone,
+            messageText = formattedText,
+            status = LogStatus.FAILED,
+            detail = msg,
+            timestamp = timestamp,
+          )
+        )
+        return false to msg
+      }
+      val destination = "+${smsTargetPhone.filter { it.isDigit() }}"
+      val parts = smsManager.divideMessage(formattedText)
+      smsManager.sendMultipartTextMessage(destination, null, parts, null, null)
+
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = targetName,
+          recipientPhone = smsTargetPhone,
+          messageText = formattedText,
+          status = LogStatus.SMS_SENT,
+          detail = "SMS forwarded to $destination",
+          timestamp = timestamp,
+        )
+      )
+      true to ""
+    } catch (e: Exception) {
+      val err = "SMS forward failed: ${e.message ?: "Unknown error"}"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = targetName,
+          recipientPhone = smsTargetPhone,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = err,
+          timestamp = timestamp,
+        )
+      )
+      false to err
+    }
+  }
+
+  private data class AppForwardResult(
+    val opened: Boolean,
+    val autoArmed: Boolean,
+    val error: String,
+  )
+
+  private suspend fun forwardOverAppChannel(
+    context: Context,
+    repository: AutoMessageRepository,
+    ruleId: Long,
+    target: ResolvedForwardTarget,
+    channel: ForwardChannel,
+    autoTapEnabled: Boolean,
+    emailSubject: String,
+    formattedText: String,
+    autoReturn: Boolean,
+    timestamp: Long,
+    incomingSmsId: Long,
+    alsoSentSms: Boolean,
+    alwaysPostNotification: Boolean,
+    notificationOffset: Int,
+  ): AppForwardResult {
+    val label = channelDisplayName(channel)
+    val channelPhone = target.phoneForChannel(channel)
+    val logDestination = target.destinationForChannel(channel)
+    val isAvailable = MessagingChannelLauncher.isChannelAvailable(context, channel)
+    if (!isAvailable) {
+      val err = "$label is not installed/configured on this device"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "${target.recipientName} ($label)",
+          recipientPhone = logDestination,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = err,
+          timestamp = timestamp,
+        )
+      )
+      return AppForwardResult(opened = false, autoArmed = false, error = err)
+    }
+
+    val intent =
+      MessagingChannelLauncher.buildChannelIntent(
+        context = context,
+        channel = channel,
+        phoneDigits = channelPhone,
+        messageText = formattedText,
+        email = target.targetEmail,
+        telegramHandle = target.telegramHandle,
+        emailSubject = emailSubject,
+      )
+    if (intent == null) {
+      val err = "Missing destination details for $label"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "${target.recipientName} ($label)",
+          recipientPhone = logDestination,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = err,
+          timestamp = timestamp,
+        )
+      )
+      return AppForwardResult(opened = false, autoArmed = false, error = err)
+    }
+
+    val resolvedPkg = MessagingChannelLauncher.resolveChannelPackage(context, channel)
+    val canAutoTap =
+      autoTapEnabled &&
+        MessagingChannelLauncher.supportsAccessibilityAutoTap(channel) &&
+        WhatsAppLauncher.isAccessibilityServiceEnabled(context) &&
+        resolvedPkg != null
+
+    if (canAutoTap && resolvedPkg != null) {
+      AutoSendStateManager.armAutoSendForPackage(
+        context = context,
+        scheduleId = 0L,
+        incomingSmsId = incomingSmsId,
+        alsoSentSms = alsoSentSms,
+        recipientName = target.recipientName,
+        recipientPhone = channelPhone,
+        messageText = formattedText,
+        targetPackage = resolvedPkg,
+        channel = channel,
+        autoReturnAfterSend = autoReturn,
+      )
+    }
+
+    val launched = WhatsAppLauncher.launchChat(context, intent)
+    if (!launched || !canAutoTap || alwaysPostNotification) {
+      NotificationHelper.postSendActionNotification(
+        context = context,
+        notificationId = (20_000L + (ruleId % 10_000L) * 100L + notificationOffset).toInt(),
+        recipientName =
+          if (logDestination.isNotBlank()) "${target.recipientName} • $label ($logDestination)"
+          else "${target.recipientName} • $label",
+        messagePreview = formattedText,
+        whatsAppIntent = intent,
+      )
+    }
+
+    if (!canAutoTap) {
+      val logStatus =
+        if (!launched) {
+          LogStatus.TRIGGERED
+        } else if (channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS) {
+          LogStatus.SMS_FORWARDED
+        } else {
+          LogStatus.CHANNEL_SENT
+        }
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "${target.recipientName} ($label)",
+          recipientPhone = logDestination,
+          messageText = formattedText,
+          status = logStatus,
+          detail =
+            if (launched) "Opened $label ($logDestination)"
+            else "Notification posted to open $label",
+          timestamp = timestamp,
+        )
+      )
+    }
+
+    return AppForwardResult(
+      opened = launched,
+      autoArmed = canAutoTap && launched,
+      error = if (launched) "" else "Notification posted to open $label",
+    )
+  }
+}

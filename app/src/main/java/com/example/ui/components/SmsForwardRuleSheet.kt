@@ -1,0 +1,1218 @@
+package com.example.ui.components
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AlternateEmail
+import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.FilterAlt
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Label
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonSearch
+import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.SimCard
+import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material3.Button
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.ContactGroupEntity
+import com.example.data.PhoneUtils
+import com.example.data.RecipientEntity
+import com.example.data.SimSlotFilter
+import com.example.data.SmsForwardRuleEntity
+import com.example.data.WhatsAppType
+import com.example.ui.SystemReadiness
+import com.example.ui.screens.formatFilterTokens
+import com.example.ui.screens.parseFilterTokens
+import com.example.ui.strings.AppStrings
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SmsForwardRuleSheet(
+  strings: AppStrings,
+  readiness: SystemReadiness,
+  recipients: List<RecipientEntity>,
+  contactGroups: List<ContactGroupEntity> = emptyList(),
+  groupMembersMap: Map<Long, List<RecipientEntity>> = emptyMap(),
+  defaultCountryCode: String,
+  editingRule: SmsForwardRuleEntity?,
+  onDismiss: () -> Unit,
+  onRequestSendSmsPermission: () -> Unit,
+  onRequestDualSimPermission: () -> Unit = {},
+  onSave: (
+    existingId: Long,
+    ruleName: String,
+    recipientId: Long?,
+    groupId: Long?,
+    groupName: String,
+    targetName: String,
+    rawPhone: String,
+    countryCode: String,
+    appType: WhatsAppType,
+    forwardToWhatsApp: Boolean,
+    forwardViaSms: Boolean,
+    forwardViaImo: Boolean,
+    forwardViaTelegram: Boolean,
+    forwardViaMessenger: Boolean,
+    forwardViaViber: Boolean,
+    forwardViaEmail: Boolean,
+    whatsAppPhone: String,
+    smsPhone: String,
+    imoPhone: String,
+    telegramPhone: String,
+    messengerTarget: String,
+    viberPhone: String,
+    targetEmail: String,
+    telegramHandle: String,
+    senderFilter: String,
+    keywordFilter: String,
+    simSlotFilter: SimSlotFilter,
+    includeSenderHeader: Boolean,
+    autoTapEnabled: Boolean,
+    existingForwardedCount: Int,
+    existingLastForwardedAt: Long?,
+  ) -> Unit,
+) {
+  val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+  val initialFallbackPhone =
+    editingRule?.targetPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }.orEmpty()
+
+  var ruleName by remember(editingRule) { mutableStateOf(editingRule?.ruleName.orEmpty()) }
+  var lastAutoFilledRuleName by remember(editingRule) {
+    mutableStateOf(editingRule?.ruleName.orEmpty())
+  }
+  var useGroupTarget by remember(editingRule) { mutableStateOf(editingRule?.groupId != null) }
+  var selectedGroupId by remember(editingRule) { mutableStateOf(editingRule?.groupId) }
+  var selectedRecipientId by remember(editingRule) { mutableStateOf(editingRule?.recipientId) }
+  var targetName by remember(editingRule) { mutableStateOf(editingRule?.targetName.orEmpty()) }
+  var countryCode by remember { mutableStateOf(defaultCountryCode) }
+  var appType by remember(editingRule) {
+    mutableStateOf(editingRule?.appType ?: WhatsAppType.WHATSAPP)
+  }
+
+  var forwardToWhatsApp by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardToWhatsApp ?: true)
+  }
+  var forwardViaSms by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaSms ?: false)
+  }
+  var forwardViaImo by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaImo ?: false)
+  }
+  var forwardViaTelegram by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaTelegram ?: false)
+  }
+  var forwardViaMessenger by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaMessenger ?: false)
+  }
+  var forwardViaViber by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaViber ?: false)
+  }
+  var forwardViaEmail by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaEmail ?: false)
+  }
+
+  var whatsAppPhoneInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.whatsAppPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }
+        ?: initialFallbackPhone
+    )
+  }
+  var smsPhoneInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.smsPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }
+        ?: if (editingRule?.forwardViaSms == true) initialFallbackPhone else ""
+    )
+  }
+  var imoPhoneInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.imoPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }
+        ?: if (editingRule?.forwardViaImo == true) initialFallbackPhone else ""
+    )
+  }
+  var telegramPhoneInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.telegramPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }
+        ?: if (editingRule?.forwardViaTelegram == true) initialFallbackPhone else ""
+    )
+  }
+  var messengerTargetInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.messengerTarget?.takeIf { it.isNotBlank() }?.let { raw ->
+        if (raw.all { it.isDigit() }) "+$raw" else raw
+      } ?: if (editingRule?.forwardViaMessenger == true) initialFallbackPhone else ""
+    )
+  }
+  var viberPhoneInput by remember(editingRule) {
+    mutableStateOf(
+      editingRule?.viberPhone?.takeIf { it.isNotBlank() }?.let { "+$it" }
+        ?: if (editingRule?.forwardViaViber == true) initialFallbackPhone else ""
+    )
+  }
+  var targetEmail by remember(editingRule) {
+    mutableStateOf(editingRule?.targetEmail.orEmpty())
+  }
+  var telegramHandle by remember(editingRule) {
+    mutableStateOf(editingRule?.telegramHandle.orEmpty())
+  }
+
+  var primaryPhoneInput by remember(editingRule) {
+    val seed =
+      listOfNotNull(
+        editingRule?.targetPhone?.takeIf { it.isNotBlank() },
+        editingRule?.whatsAppPhone?.takeIf { it.isNotBlank() },
+        editingRule?.smsPhone?.takeIf { it.isNotBlank() },
+        editingRule?.imoPhone?.takeIf { it.isNotBlank() },
+        editingRule?.viberPhone?.takeIf { it.isNotBlank() },
+        editingRule?.telegramPhone?.takeIf { it.isNotBlank() },
+      ).firstOrNull()
+    mutableStateOf(seed?.let { "+$it" }.orEmpty())
+  }
+  var senderTokens by remember(editingRule) {
+    mutableStateOf(parseFilterTokens(editingRule?.senderFilter.orEmpty()))
+  }
+  var pendingSenderInput by remember(editingRule) { mutableStateOf("") }
+  var keywordTokens by remember(editingRule) {
+    mutableStateOf(parseFilterTokens(editingRule?.keywordFilter.orEmpty()))
+  }
+  var pendingKeywordInput by remember(editingRule) { mutableStateOf("") }
+  var simSlotFilter by remember(editingRule) {
+    mutableStateOf(editingRule?.simSlotFilter ?: SimSlotFilter.ALL)
+  }
+  var includeSenderHeader by remember(editingRule) {
+    mutableStateOf(editingRule?.includeSenderHeader ?: true)
+  }
+  var autoTapEnabled by remember(editingRule) {
+    mutableStateOf(editingRule?.autoTapEnabled ?: true)
+  }
+  var errorText by remember { mutableStateOf<String?>(null) }
+
+  fun currentSeedPhone(): String =
+    listOf(
+      primaryPhoneInput,
+      whatsAppPhoneInput,
+      smsPhoneInput,
+      imoPhoneInput,
+      viberPhoneInput,
+      telegramPhoneInput,
+      initialFallbackPhone,
+    ).firstOrNull { it.filter { c -> c.isDigit() }.length >= 6 }.orEmpty()
+
+  ModalBottomSheet(
+    onDismissRequest = onDismiss,
+    sheetState = sheetState,
+  ) {
+    Column(
+      modifier =
+        Modifier.fillMaxWidth()
+          .verticalScroll(rememberScrollState())
+          .padding(horizontal = 24.dp)
+          .navigationBarsPadding()
+          .padding(bottom = 24.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+      Text(
+        text = if (editingRule == null) strings.createSmsRuleTitle else strings.editSmsRuleTitle,
+        style = MaterialTheme.typography.titleLarge,
+      )
+
+      if (contactGroups.isNotEmpty() || editingRule?.groupId != null) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+          SegmentedButton(
+            selected = !useGroupTarget,
+            onClick = {
+              useGroupTarget = false
+              errorText = null
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            modifier = Modifier.testTag("sms_rule_target_mode_single"),
+          ) {
+            Text(strings.targetModeSingleLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+          SegmentedButton(
+            selected = useGroupTarget,
+              onClick = {
+              useGroupTarget = true
+              if (selectedGroupId == null) {
+                val firstGroup = contactGroups.firstOrNull()
+                if (firstGroup != null) {
+                  selectedGroupId = firstGroup.id
+                  if (ruleName.isBlank() || ruleName == lastAutoFilledRuleName) {
+                    ruleName = firstGroup.name
+                    lastAutoFilledRuleName = firstGroup.name
+                  }
+                }
+              }
+              errorText = null
+            },
+            shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            modifier = Modifier.testTag("sms_rule_target_mode_group"),
+          ) {
+            Text(strings.targetModeGroupLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+
+      if (useGroupTarget) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text = strings.selectGroupLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            contactGroups.forEach { group ->
+              val isSelected = selectedGroupId == group.id
+              val membersCount = groupMembersMap[group.id]?.size ?: 0
+              FilterChip(
+                selected = isSelected,
+                onClick = {
+                  selectedGroupId = group.id
+                  if (ruleName.isBlank() || ruleName == lastAutoFilledRuleName) {
+                    ruleName = group.name
+                    lastAutoFilledRuleName = group.name
+                  }
+                  errorText = null
+                },
+                leadingIcon = {
+                  Icon(
+                    imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Group,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                },
+                label = { Text("${group.name} ($membersCount)") },
+                modifier = Modifier.testTag("sms_rule_group_chip_${group.id}"),
+              )
+            }
+          }
+          val chosenMembersCount = selectedGroupId?.let { groupMembersMap[it]?.size ?: 0 } ?: 0
+          if (selectedGroupId != null && chosenMembersCount == 0) {
+            Surface(
+              shape = MaterialTheme.shapes.small,
+              color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                text = strings.groupRuleEmptyMembersWarning,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+              )
+            }
+          }
+        }
+      } else if (recipients.isNotEmpty()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = strings.selectAccountLabel,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            recipients.forEach { account ->
+              val isSelected = selectedRecipientId == account.id
+              FilterChip(
+                selected = isSelected,
+                onClick = {
+                  selectedRecipientId = account.id
+                  targetName = account.displayName
+                  if (account.phoneDigits.isNotBlank()) {
+                    val formatted = PhoneUtils.formatDisplay(account.phoneDigits)
+                    primaryPhoneInput = formatted
+                    if (whatsAppPhoneInput.isBlank()) whatsAppPhoneInput = formatted
+                    if (smsPhoneInput.isBlank()) smsPhoneInput = formatted
+                    if (imoPhoneInput.isBlank()) imoPhoneInput = formatted
+                    if (telegramPhoneInput.isBlank()) telegramPhoneInput = formatted
+                    if (viberPhoneInput.isBlank()) viberPhoneInput = formatted
+                    if (messengerTargetInput.isBlank()) {
+                      messengerTargetInput = account.messengerTarget.ifBlank { formatted }
+                    }
+                  } else if (account.messengerTarget.isNotBlank() && messengerTargetInput.isBlank()) {
+                    messengerTargetInput = account.messengerTarget
+                  }
+                  if (account.email.isNotBlank()) targetEmail = account.email
+                  if (account.telegramHandle.isNotBlank()) telegramHandle = account.telegramHandle
+                  appType = account.appType
+                  when (account.preferredPlatform) {
+                    com.example.data.ForwardChannel.WHATSAPP,
+                    com.example.data.ForwardChannel.WHATSAPP_BUSINESS -> forwardToWhatsApp = true
+                    com.example.data.ForwardChannel.SMS -> forwardViaSms = true
+                    com.example.data.ForwardChannel.IMO -> forwardViaImo = true
+                    com.example.data.ForwardChannel.TELEGRAM -> forwardViaTelegram = true
+                    com.example.data.ForwardChannel.MESSENGER -> forwardViaMessenger = true
+                    com.example.data.ForwardChannel.VIBER -> forwardViaViber = true
+                    com.example.data.ForwardChannel.EMAIL -> forwardViaEmail = true
+                  }
+                  if (ruleName.isBlank() || ruleName == lastAutoFilledRuleName) {
+                    ruleName = account.displayName
+                    lastAutoFilledRuleName = account.displayName
+                  }
+                  errorText = null
+                },
+                leadingIcon =
+                  if (isSelected) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = { Text(account.displayName) },
+                modifier = Modifier.testTag("sms_rule_recipient_chip_${account.id}"),
+              )
+            }
+          }
+        }
+      }
+
+      OutlinedTextField(
+        value = ruleName,
+        onValueChange = { ruleName = it },
+        label = { Text(strings.ruleNameLabel) },
+        placeholder = { Text(strings.ruleNameHint) },
+        leadingIcon = { Icon(Icons.Rounded.Label, contentDescription = null) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("sms_rule_name_input"),
+      )
+
+      if (!useGroupTarget) {
+        OutlinedTextField(
+          value = targetName,
+          onValueChange = {
+            targetName = it
+            errorText = null
+          },
+          label = { Text(strings.recipientNameLabel) },
+          leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_target_name_input"),
+        )
+
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          OutlinedTextField(
+            value = countryCode,
+            onValueChange = { countryCode = it.filter { c -> c.isDigit() }.take(4) },
+            label = { Text(strings.countryCodeLabel) },
+            prefix = { Text("+") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.weight(0.32f).testTag("sms_rule_country_code_input"),
+          )
+          OutlinedTextField(
+            value = primaryPhoneInput,
+            onValueChange = { next ->
+              val previous = primaryPhoneInput
+              primaryPhoneInput = next
+              if (whatsAppPhoneInput.isBlank() || whatsAppPhoneInput == previous) {
+                whatsAppPhoneInput = next
+              }
+              if (smsPhoneInput.isBlank() || smsPhoneInput == previous) {
+                smsPhoneInput = next
+              }
+              if (imoPhoneInput.isBlank() || imoPhoneInput == previous) {
+                imoPhoneInput = next
+              }
+              if (telegramPhoneInput.isBlank() || telegramPhoneInput == previous) {
+                telegramPhoneInput = next
+              }
+              if (viberPhoneInput.isBlank() || viberPhoneInput == previous) {
+                viberPhoneInput = next
+              }
+              if (messengerTargetInput.isBlank() || messengerTargetInput == previous) {
+                messengerTargetInput = next
+              }
+              errorText = null
+            },
+            label = { Text(strings.mobileNumberLabel) },
+            placeholder = { Text(strings.phoneHint) },
+            leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+            modifier = Modifier.weight(0.68f).testTag("sms_rule_mobile_input"),
+          )
+        }
+      }
+
+      Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(12.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            Icon(
+              imageVector = Icons.Rounded.SimCard,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Text(
+              text = strings.simSlotLabel,
+              style = MaterialTheme.typography.labelLarge,
+            )
+          }
+
+          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            SimSlotFilter.entries.forEachIndexed { index, slotOption ->
+              val labelText =
+                when (slotOption) {
+                  SimSlotFilter.ALL -> strings.simSlotAll
+                  SimSlotFilter.SIM_1 ->
+                    if (readiness.sim1CarrierName.isNotBlank())
+                      "${strings.simSlot1} (${readiness.sim1CarrierName})"
+                    else strings.simSlot1
+                  SimSlotFilter.SIM_2 ->
+                    if (readiness.sim2CarrierName.isNotBlank())
+                      "${strings.simSlot2} (${readiness.sim2CarrierName})"
+                    else strings.simSlot2
+                }
+              SegmentedButton(
+                selected = simSlotFilter == slotOption,
+                onClick = { simSlotFilter = slotOption },
+                shape =
+                  SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = SimSlotFilter.entries.size,
+                  ),
+                modifier = Modifier.testTag("sms_rule_sim_chip_${slotOption.name.lowercase()}"),
+              ) {
+                Text(
+                  text = labelText,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+
+          val summaryText =
+            when (simSlotFilter) {
+              SimSlotFilter.ALL -> strings.simSlotRouteSummaryAll
+              SimSlotFilter.SIM_1 -> strings.simSlotRouteSummary1
+              SimSlotFilter.SIM_2 -> strings.simSlotRouteSummary2
+            }
+          Text(
+            text = summaryText,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+
+          if (simSlotFilter != SimSlotFilter.ALL && !readiness.hasPhoneStatePermission) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = strings.dualSimPermissionHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+              )
+              TextButton(
+                onClick = onRequestDualSimPermission,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("sms_rule_grant_sim_btn"),
+              ) {
+                Text(strings.grantDualSimPermissionBtn)
+              }
+            }
+          }
+        }
+      }
+
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(text = strings.forwardChannelsLabel, style = MaterialTheme.typography.labelLarge)
+        FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          ChannelToggleChip(
+            label = strings.channelWhatsApp,
+            selected = forwardToWhatsApp,
+            ready = readiness.hasAnyWhatsApp,
+            testTag = "sms_rule_whatsapp_chip",
+            onClick = {
+              val next = !forwardToWhatsApp
+              forwardToWhatsApp = next
+              if (next && whatsAppPhoneInput.isBlank()) whatsAppPhoneInput = currentSeedPhone()
+              errorText = null
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelSms,
+            selected = forwardViaSms,
+            ready = readiness.hasSendSmsPermission,
+            testTag = "sms_rule_sms_chip",
+            onClick = {
+              val next = !forwardViaSms
+              forwardViaSms = next
+              if (next && smsPhoneInput.isBlank()) smsPhoneInput = currentSeedPhone()
+              errorText = null
+              if (next) onRequestSendSmsPermission()
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelImo,
+            selected = forwardViaImo,
+            ready = readiness.isImoInstalled,
+            testTag = "sms_rule_imo_chip",
+            onClick = {
+              val next = !forwardViaImo
+              forwardViaImo = next
+              if (next && imoPhoneInput.isBlank()) imoPhoneInput = currentSeedPhone()
+              errorText = null
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelTelegram,
+            selected = forwardViaTelegram,
+            ready = readiness.isTelegramInstalled,
+            testTag = "sms_rule_telegram_chip",
+            onClick = {
+              val next = !forwardViaTelegram
+              forwardViaTelegram = next
+              if (next && telegramPhoneInput.isBlank()) telegramPhoneInput = currentSeedPhone()
+              errorText = null
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelMessenger,
+            selected = forwardViaMessenger,
+            ready = readiness.isMessengerInstalled,
+            testTag = "sms_rule_messenger_chip",
+            onClick = {
+              val next = !forwardViaMessenger
+              forwardViaMessenger = next
+              if (next && messengerTargetInput.isBlank()) messengerTargetInput = currentSeedPhone()
+              errorText = null
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelViber,
+            selected = forwardViaViber,
+            ready = readiness.isViberInstalled,
+            testTag = "sms_rule_viber_chip",
+            onClick = {
+              val next = !forwardViaViber
+              forwardViaViber = next
+              if (next && viberPhoneInput.isBlank()) viberPhoneInput = currentSeedPhone()
+              errorText = null
+            },
+          )
+          ChannelToggleChip(
+            label = strings.channelEmail,
+            selected = forwardViaEmail,
+            ready = readiness.isEmailAvailable,
+            testTag = "sms_rule_email_chip",
+            onClick = {
+              forwardViaEmail = !forwardViaEmail
+              errorText = null
+            },
+          )
+        }
+      }
+
+      if (!useGroupTarget && forwardToWhatsApp) {
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+              WhatsAppType.entries.forEachIndexed { index, type ->
+                SegmentedButton(
+                  selected = appType == type,
+                  onClick = { appType = type },
+                  shape =
+                    SegmentedButtonDefaults.itemShape(
+                      index = index,
+                      count = WhatsAppType.entries.size,
+                    ),
+                ) {
+                  Text(strings.whatsAppLabel(type))
+                }
+              }
+            }
+            OutlinedTextField(
+              value = whatsAppPhoneInput,
+              onValueChange = {
+                whatsAppPhoneInput = it
+                errorText = null
+              },
+              label = { Text(strings.whatsAppPhoneLabel) },
+              placeholder = { Text(strings.phoneHint) },
+              leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+              modifier = Modifier.fillMaxWidth().testTag("sms_rule_whatsapp_phone_input"),
+            )
+          }
+        }
+      } else if (useGroupTarget && forwardToWhatsApp) {
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+          WhatsAppType.entries.forEachIndexed { index, type ->
+            SegmentedButton(
+              selected = appType == type,
+              onClick = { appType = type },
+              shape =
+                SegmentedButtonDefaults.itemShape(
+                  index = index,
+                  count = WhatsAppType.entries.size,
+                ),
+            ) {
+              Text(strings.whatsAppLabel(type))
+            }
+          }
+        }
+      }
+
+      if (!useGroupTarget && forwardViaSms) {
+        OutlinedTextField(
+          value = smsPhoneInput,
+          onValueChange = {
+            smsPhoneInput = it
+            errorText = null
+          },
+          label = { Text(strings.smsPhoneLabel) },
+          placeholder = { Text(strings.phoneHint) },
+          leadingIcon = { Icon(Icons.Rounded.Sms, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_sms_phone_input"),
+        )
+      }
+
+      if (!useGroupTarget && forwardViaImo) {
+        OutlinedTextField(
+          value = imoPhoneInput,
+          onValueChange = {
+            imoPhoneInput = it
+            errorText = null
+          },
+          label = { Text(strings.imoPhoneLabel) },
+          placeholder = { Text(strings.phoneHint) },
+          leadingIcon = { Icon(Icons.Rounded.Chat, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_imo_phone_input"),
+        )
+      }
+
+      if (!useGroupTarget && forwardViaTelegram) {
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            OutlinedTextField(
+              value = telegramPhoneInput,
+              onValueChange = {
+                telegramPhoneInput = it
+                errorText = null
+              },
+              label = { Text(strings.telegramPhoneLabel) },
+              placeholder = { Text(strings.phoneHint) },
+              leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+              singleLine = true,
+              keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+              modifier = Modifier.fillMaxWidth().testTag("sms_rule_telegram_phone_input"),
+            )
+            OutlinedTextField(
+              value = telegramHandle,
+              onValueChange = {
+                telegramHandle = it
+                errorText = null
+              },
+              label = { Text(strings.telegramHandleLabel) },
+              placeholder = { Text(strings.telegramHandleHint) },
+              leadingIcon = { Icon(Icons.Rounded.AlternateEmail, contentDescription = null) },
+              singleLine = true,
+              modifier = Modifier.fillMaxWidth().testTag("sms_rule_telegram_handle_input"),
+            )
+          }
+        }
+      }
+
+      if (!useGroupTarget && forwardViaMessenger) {
+        OutlinedTextField(
+          value = messengerTargetInput,
+          onValueChange = {
+            messengerTargetInput = it
+            errorText = null
+          },
+          label = { Text(strings.messengerTargetLabel) },
+          placeholder = { Text(strings.messengerTargetHint) },
+          leadingIcon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_messenger_phone_input"),
+        )
+      }
+
+      if (!useGroupTarget && forwardViaViber) {
+        OutlinedTextField(
+          value = viberPhoneInput,
+          onValueChange = {
+            viberPhoneInput = it
+            errorText = null
+          },
+          label = { Text(strings.viberPhoneLabel) },
+          placeholder = { Text(strings.phoneHint) },
+          leadingIcon = { Icon(Icons.Rounded.Phone, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_viber_phone_input"),
+        )
+      }
+
+      if (!useGroupTarget && forwardViaEmail) {
+        OutlinedTextField(
+          value = targetEmail,
+          onValueChange = {
+            targetEmail = it
+            errorText = null
+          },
+          label = { Text(strings.targetEmailLabel) },
+          placeholder = { Text(strings.targetEmailHint) },
+          leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_email_input"),
+        )
+      }
+
+      FilterTokenBuilderSection(
+        title = strings.senderFilterLabel,
+        placeholder = strings.addSenderTokenHint,
+        leadingIcon = Icons.Rounded.PersonSearch,
+        tokens = senderTokens,
+        pendingInput = pendingSenderInput,
+        suggestions = listOf("bKash", "Nagad", "Rocket", "Bank"),
+        inputTestTag = "sms_rule_sender_filter_input",
+        addBtnTestTag = "sms_rule_add_sender_token_btn",
+        addButtonContentDescription = strings.addTokenBtn,
+        onPendingInputChange = { pendingSenderInput = it },
+        onAddToken = { raw ->
+          val newTokens = parseFilterTokens(raw)
+          if (newTokens.isNotEmpty()) {
+            senderTokens = (senderTokens + newTokens).distinctBy { it.lowercase() }
+            pendingSenderInput = ""
+          }
+        },
+        onRemoveToken = { token -> senderTokens = senderTokens - token },
+      )
+
+      FilterTokenBuilderSection(
+        title = strings.keywordFilterLabel,
+        placeholder = strings.addKeywordTokenHint,
+        leadingIcon = Icons.Rounded.Key,
+        tokens = keywordTokens,
+        pendingInput = pendingKeywordInput,
+        suggestions = listOf("OTP", "Cash In", "Received", "Alert"),
+        inputTestTag = "sms_rule_keyword_filter_input",
+        addBtnTestTag = "sms_rule_add_keyword_token_btn",
+        addButtonContentDescription = strings.addTokenBtn,
+        onPendingInputChange = { pendingKeywordInput = it },
+        onAddToken = { raw ->
+          val newTokens = parseFilterTokens(raw)
+          if (newTokens.isNotEmpty()) {
+            keywordTokens = (keywordTokens + newTokens).distinctBy { it.lowercase() }
+            pendingKeywordInput = ""
+          }
+        },
+        onRemoveToken = { token -> keywordTokens = keywordTokens - token },
+      )
+
+      Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = strings.includeSenderHeaderTitle,
+                style = MaterialTheme.typography.titleSmall,
+              )
+              Text(
+                text = strings.includeSenderHeaderDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = includeSenderHeader,
+              onCheckedChange = { includeSenderHeader = it },
+              modifier = Modifier.testTag("sms_rule_header_switch"),
+            )
+          }
+
+          if (forwardToWhatsApp || forwardViaTelegram) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(text = strings.autoTapTitle, style = MaterialTheme.typography.titleSmall)
+                Text(
+                  text = strings.autoTapDesc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = autoTapEnabled,
+                onCheckedChange = { autoTapEnabled = it },
+                modifier = Modifier.testTag("sms_rule_autotap_switch"),
+              )
+            }
+          }
+        }
+      }
+
+      if (errorText != null) {
+        Text(
+          text = errorText!!,
+          style = MaterialTheme.typography.bodyMedium,
+          color = MaterialTheme.colorScheme.error,
+        )
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        TextButton(
+          onClick = onDismiss,
+          modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("cancel_sms_rule_button"),
+        ) {
+          Text(strings.cancel)
+        }
+        Button(
+          onClick = {
+            fun hasDigits(s: String) = s.filter { it.isDigit() }.length >= 6
+
+            val resolvedWa = whatsAppPhoneInput.ifBlank { primaryPhoneInput }
+            val resolvedSms = smsPhoneInput.ifBlank { primaryPhoneInput }
+            val resolvedImo = imoPhoneInput.ifBlank { primaryPhoneInput }
+            val resolvedTg = telegramPhoneInput.ifBlank { primaryPhoneInput }
+            val resolvedMsg = messengerTargetInput.ifBlank { primaryPhoneInput }
+            val resolvedViber = viberPhoneInput.ifBlank { primaryPhoneInput }
+
+            val anyChannelSelected =
+              forwardToWhatsApp ||
+                forwardViaSms ||
+                forwardViaImo ||
+                forwardViaTelegram ||
+                forwardViaMessenger ||
+                forwardViaViber ||
+                forwardViaEmail
+
+            val hasValidEmail =
+              targetEmail.trim().let { it.contains("@") && it.contains(".") }
+
+            val missingChannelName: String? =
+              when {
+                forwardToWhatsApp && !hasDigits(resolvedWa) -> strings.channelWhatsApp
+                forwardViaSms && !hasDigits(resolvedSms) -> strings.channelSms
+                forwardViaImo && !hasDigits(resolvedImo) -> strings.channelImo
+                forwardViaTelegram &&
+                  !hasDigits(resolvedTg) &&
+                  telegramHandle.isBlank() -> strings.channelTelegram
+                forwardViaMessenger && resolvedMsg.trim().length < 3 ->
+                  strings.channelMessenger
+                forwardViaViber && !hasDigits(resolvedViber) -> strings.channelViber
+                else -> null
+              }
+
+            val chosenGroup =
+              if (useGroupTarget) contactGroups.firstOrNull { it.id == selectedGroupId } else null
+
+            when {
+              !anyChannelSelected -> {
+                errorText = strings.validationMissingChannel
+              }
+              useGroupTarget && chosenGroup == null -> {
+                errorText = strings.validationMissingGroupTarget
+              }
+              !useGroupTarget && missingChannelName != null -> {
+                errorText =
+                  String.format(strings.validationMissingChannelTargetFormat, missingChannelName)
+              }
+              !useGroupTarget && forwardViaEmail && !hasValidEmail -> {
+                errorText = strings.validationMissingEmail
+              }
+              else -> {
+                val primaryPhone =
+                  listOf(
+                    primaryPhoneInput,
+                    resolvedWa,
+                    resolvedSms,
+                    resolvedImo,
+                    resolvedViber,
+                    resolvedTg,
+                  ).firstOrNull { hasDigits(it) }.orEmpty()
+
+                val finalSenderFilter =
+                  formatFilterTokens(senderTokens + parseFilterTokens(pendingSenderInput))
+                val finalKeywordFilter =
+                  formatFilterTokens(keywordTokens + parseFilterTokens(pendingKeywordInput))
+
+                onSave(
+                  editingRule?.id ?: 0L,
+                  ruleName,
+                  if (useGroupTarget) null else selectedRecipientId,
+                  chosenGroup?.id,
+                  chosenGroup?.name.orEmpty(),
+                  if (useGroupTarget) chosenGroup?.name.orEmpty() else targetName,
+                  if (useGroupTarget) "" else primaryPhone,
+                  countryCode.ifBlank { "880" },
+                  appType,
+                  forwardToWhatsApp,
+                  forwardViaSms,
+                  forwardViaImo,
+                  forwardViaTelegram,
+                  forwardViaMessenger,
+                  forwardViaViber,
+                  forwardViaEmail,
+                  if (!useGroupTarget && forwardToWhatsApp) resolvedWa else "",
+                  if (!useGroupTarget && forwardViaSms) resolvedSms else "",
+                  if (!useGroupTarget && forwardViaImo) resolvedImo else "",
+                  if (!useGroupTarget && forwardViaTelegram) resolvedTg else "",
+                  if (!useGroupTarget && forwardViaMessenger) resolvedMsg else "",
+                  if (!useGroupTarget && forwardViaViber) resolvedViber else "",
+                  if (!useGroupTarget && forwardViaEmail) targetEmail else "",
+                  if (!useGroupTarget && forwardViaTelegram) telegramHandle else "",
+                  finalSenderFilter,
+                  finalKeywordFilter,
+                  simSlotFilter,
+                  includeSenderHeader,
+                  autoTapEnabled,
+                  editingRule?.forwardedCount ?: 0,
+                  editingRule?.lastForwardedAt,
+                )
+              }
+            }
+          },
+          modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("save_sms_rule_button"),
+        ) {
+          Text(strings.saveRule)
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun ChannelToggleChip(
+  label: String,
+  selected: Boolean,
+  ready: Boolean,
+  testTag: String,
+  onClick: () -> Unit,
+) {
+  FilterChip(
+    selected = selected,
+    onClick = onClick,
+    leadingIcon =
+      if (selected) {
+        {
+          Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      } else null,
+    label = {
+      Text(
+        text = if (ready) label else "$label •",
+        style = MaterialTheme.typography.labelMedium,
+      )
+    },
+    modifier = Modifier.testTag(testTag),
+  )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FilterTokenBuilderSection(
+  title: String,
+  placeholder: String,
+  leadingIcon: androidx.compose.ui.graphics.vector.ImageVector,
+  tokens: List<String>,
+  pendingInput: String,
+  suggestions: List<String>,
+  inputTestTag: String,
+  addBtnTestTag: String,
+  addButtonContentDescription: String,
+  onPendingInputChange: (String) -> Unit,
+  onAddToken: (String) -> Unit,
+  onRemoveToken: (String) -> Unit,
+) {
+  Surface(
+    shape = MaterialTheme.shapes.medium,
+    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+    modifier = Modifier.fillMaxWidth(),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(12.dp),
+      verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        OutlinedTextField(
+          value = pendingInput,
+          onValueChange = { value ->
+            if (value.contains(",")) {
+              onAddToken(value)
+            } else {
+              onPendingInputChange(value)
+            }
+          },
+          label = { Text(title) },
+          placeholder = { Text(placeholder) },
+          leadingIcon = { Icon(leadingIcon, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+          keyboardActions = KeyboardActions(onDone = { onAddToken(pendingInput) }),
+          modifier = Modifier.weight(1f).testTag(inputTestTag),
+        )
+        FilledTonalIconButton(
+          onClick = { onAddToken(pendingInput) },
+          enabled = pendingInput.isNotBlank(),
+          modifier = Modifier.size(48.dp).testTag(addBtnTestTag),
+        ) {
+          Icon(
+            imageVector = Icons.Rounded.Add,
+            contentDescription = addButtonContentDescription,
+          )
+        }
+      }
+
+      if (tokens.isNotEmpty()) {
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+          tokens.forEach { token ->
+            InputChip(
+              selected = true,
+              onClick = { onRemoveToken(token) },
+              label = { Text(token) },
+              trailingIcon = {
+                Icon(
+                  imageVector = Icons.Rounded.Close,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              },
+            )
+          }
+        }
+      }
+
+      val remainingSuggestions =
+        suggestions.filter { s -> tokens.none { it.equals(s, ignoreCase = true) } }
+      if (remainingSuggestions.isNotEmpty()) {
+        Row(
+          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          remainingSuggestions.forEach { suggestion ->
+            SuggestionChip(
+              onClick = { onAddToken(suggestion) },
+              label = { Text("+ $suggestion", style = MaterialTheme.typography.labelSmall) },
+            )
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">SMS- Sender</string>
+    <string name="accessibility_service_description">SMS- Sender uses this service only when a scheduled or forwarded message is actively triggered, to locate the message input field, enter the message text if needed, and tap the Send button in WhatsApp automatically. No chats or personal data are read or stored.</string>
+    <string name="notification_channel_id">barta_auto_schedule_channel</string>
+    <string name="notification_channel_name">Scheduled Messages</string>
+    <string name="notification_channel_desc">Alerts when a scheduled WhatsApp message is ready or sent</string>
+</resources>

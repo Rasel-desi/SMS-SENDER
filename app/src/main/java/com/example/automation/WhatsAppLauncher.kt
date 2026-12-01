@@ -1,0 +1,97 @@
+package com.example.automation
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.view.accessibility.AccessibilityManager
+import com.example.data.WhatsAppType
+
+object WhatsAppLauncher {
+  fun isPackageInstalled(context: Context, packageName: String): Boolean {
+    return try {
+      context.packageManager.getPackageInfo(packageName, 0)
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun resolveInstalledAppType(context: Context, preferred: WhatsAppType): WhatsAppType? {
+    if (isPackageInstalled(context, preferred.packageName)) return preferred
+    val fallback =
+      if (preferred == WhatsAppType.WHATSAPP) WhatsAppType.WHATSAPP_BUSINESS
+      else WhatsAppType.WHATSAPP
+    return if (isPackageInstalled(context, fallback.packageName)) fallback else null
+  }
+
+  fun buildWhatsAppIntent(
+    phoneDigits: String,
+    messageText: String,
+    packageName: String,
+  ): Intent {
+    val encodedText = Uri.encode(messageText)
+    val cleanDigits = phoneDigits.filter { it.isDigit() }
+    val uri = Uri.parse("https://api.whatsapp.com/send?phone=$cleanDigits&text=$encodedText")
+    return Intent(Intent.ACTION_VIEW, uri).apply {
+      setPackage(packageName)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
+  }
+
+  fun isAccessibilityServiceEnabled(context: Context): Boolean {
+    return try {
+      val am =
+        context.getSystemService(Context.ACCESSIBILITY_SERVICE) as? AccessibilityManager
+          ?: return false
+      val expected = ComponentName(context, WhatsAppAutoSendService::class.java)
+      val enabledServices =
+        am.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)
+      if (
+        enabledServices.any {
+          val info = it.resolveInfo?.serviceInfo
+          info != null && info.packageName == expected.packageName && info.name == expected.className
+        }
+      ) {
+        return true
+      }
+      val settingValue =
+        Settings.Secure.getString(
+          context.contentResolver,
+          Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+        ) ?: return false
+      settingValue.split(':').any {
+        ComponentName.unflattenFromString(it) == expected
+      }
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun openAccessibilitySettings(context: Context) {
+    try {
+      val intent =
+        Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      context.startActivity(intent)
+    } catch (_: Exception) {}
+  }
+
+  fun launchChat(context: Context, intent: Intent): Boolean {
+    val service = WhatsAppAutoSendService.instance
+    return try {
+      if (service != null) {
+        service.startActivity(intent)
+      } else {
+        context.startActivity(intent)
+      }
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+}

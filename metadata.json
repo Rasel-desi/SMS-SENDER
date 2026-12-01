@@ -1,0 +1,6 @@
+{
+  "name": "SMS- Sender",
+  "description": "Schedule and automatically send messages from your phone to configured WhatsApp accounts with delivery logs and accessibility automation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
