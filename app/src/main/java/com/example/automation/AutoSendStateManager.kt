@@ -32,9 +32,41 @@ object AutoSendStateManager {
   private const val KEY_CHANNEL = "channel"
   private const val KEY_AUTO_RETURN = "auto_return"
   private const val KEY_EXPIRES_AT = "expires_at"
+  private const val ECHO_PREFS_NAME = "barta_recent_echo_guard"
+  private const val KEY_LAST_ECHO_HASH = "last_echo_hash"
+  private const val KEY_LAST_ECHO_AT = "last_echo_at"
 
   private fun prefs(context: Context): SharedPreferences =
     context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+  private fun echoPrefs(context: Context): SharedPreferences =
+    context.applicationContext.getSharedPreferences(ECHO_PREFS_NAME, Context.MODE_PRIVATE)
+
+  @Synchronized
+  fun recordRecentForwardedBody(context: Context, text: String, nowMillis: Long = System.currentTimeMillis()) {
+    val clean = text.trim()
+    if (clean.isEmpty()) return
+    echoPrefs(context)
+      .edit()
+      .putInt(KEY_LAST_ECHO_HASH, clean.hashCode())
+      .putLong(KEY_LAST_ECHO_AT, nowMillis)
+      .apply()
+  }
+
+  @Synchronized
+  fun isRecentForwardedEcho(
+    context: Context,
+    text: String,
+    nowMillis: Long = System.currentTimeMillis(),
+    windowMs: Long = 15_000L,
+  ): Boolean {
+    val clean = text.trim()
+    if (clean.isEmpty()) return false
+    val sp = echoPrefs(context)
+    val savedAt = sp.getLong(KEY_LAST_ECHO_AT, 0L)
+    if (nowMillis - savedAt !in 0L..windowMs) return false
+    return sp.getInt(KEY_LAST_ECHO_HASH, 0) == clean.hashCode()
+  }
 
   @Synchronized
   fun armAutoSend(

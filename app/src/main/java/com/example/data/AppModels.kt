@@ -20,6 +20,7 @@ enum class SimSlotFilter {
   ALL,
   SIM_1,
   SIM_2,
+  WHATSAPP,
 }
 
 enum class RepeatMode {

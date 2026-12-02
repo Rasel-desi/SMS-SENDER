@@ -811,6 +811,136 @@ class ExampleUnitTest {
       assertTrue(s.validationSelectAtLeastOneSim.isNotBlank())
       assertTrue(s.saveIncomingForwardBtn.isNotBlank())
       assertTrue(s.incomingForwardRuleSavedToast.isNotBlank())
+      assertTrue(s.incomingSourceWhatsApp.isNotBlank())
+      assertTrue(s.incomingSourceWaBusiness.isNotBlank())
+      assertTrue(s.notificationListenerTitle.isNotBlank())
+      assertTrue(s.notificationListenerGrantedDesc.isNotBlank())
+      assertTrue(s.notificationListenerDeniedDesc.isNotBlank())
+      assertTrue(s.grantNotificationListenerBtn.isNotBlank())
+      assertTrue(s.monitorWhatsAppTitle.isNotBlank())
+      assertTrue(s.monitorWhatsAppEnabledDesc.isNotBlank())
+      assertTrue(s.monitorWhatsAppDisabledDesc.isNotBlank())
+      assertTrue(s.forwardSourceSimSms.isNotBlank())
+      assertTrue(s.forwardSourceWhatsApp.isNotBlank())
+      assertTrue(s.whatsAppForwardRouteSummary.isNotBlank())
+      assertTrue(s.whatsAppPermissionHint.isNotBlank())
     }
+  }
+
+  @Test
+  fun whatsAppNotificationParser_andRouting_isolateWhatsAppFromSimRules() {
+    val parsedPersonal =
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.whatsapp",
+        title = "Rahim",
+        text = "Payment done Tk 500",
+      )
+    assertEquals("Rahim", parsedPersonal?.sender)
+    assertEquals("Payment done Tk 500", parsedPersonal?.body)
+    assertEquals(
+      com.example.automation.SimSlotResolver.SOURCE_WHATSAPP,
+      parsedPersonal?.sourceSlot,
+    )
+
+    val parsedGroup =
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.whatsapp.w4b",
+        title = "Team Group: Nadia",
+        text = "Old text",
+        conversationTitle = "Team Group",
+        lastMessageSender = "Nadia",
+        lastMessageText = "Invoice approved",
+      )
+    assertEquals("Team Group: Nadia", parsedGroup?.sender)
+    assertEquals("Invoice approved", parsedGroup?.body)
+    assertEquals(
+      com.example.automation.SimSlotResolver.SOURCE_WHATSAPP_BUSINESS,
+      parsedGroup?.sourceSlot,
+    )
+
+    assertEquals(
+      null,
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.whatsapp",
+        title = "WhatsApp",
+        text = "Checking for new messages",
+      ),
+    )
+    assertEquals(
+      null,
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.whatsapp",
+        title = "Rahim",
+        text = "5 messages from 2 chats",
+      ),
+    )
+    assertEquals(
+      null,
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.whatsapp",
+        title = "Rahim",
+        text = "💬 WhatsApp from Karim\n\nHello",
+      ),
+    )
+    assertEquals(
+      null,
+      com.example.automation.WhatsAppNotificationParser.parseRawMessage(
+        packageName = "com.google.android.apps.messaging",
+        title = "Bank",
+        text = "OTP 1234",
+      ),
+    )
+
+    val simAllRule =
+      SmsForwardRuleEntity(
+        ruleName = "All SIM",
+        targetName = "Target",
+        targetPhone = "8801712345678",
+        simSlotFilter = com.example.data.SimSlotFilter.ALL,
+      )
+    val waRule =
+      SmsForwardRuleEntity(
+        ruleName = "WA Rule",
+        targetName = "Target",
+        targetPhone = "8801712345678",
+        simSlotFilter = com.example.data.SimSlotFilter.WHATSAPP,
+        forwardToWhatsApp = false,
+        forwardViaSms = true,
+      )
+
+    assertFalse(
+      SmsForwarder.matchesRule(
+        simAllRule,
+        "Rahim",
+        "Hi",
+        simSlotIndex = com.example.automation.SimSlotResolver.SOURCE_WHATSAPP,
+      )
+    )
+    assertTrue(
+      SmsForwarder.matchesRule(
+        waRule,
+        "Rahim",
+        "Hi",
+        simSlotIndex = com.example.automation.SimSlotResolver.SOURCE_WHATSAPP,
+      )
+    )
+    assertTrue(
+      SmsForwarder.matchesRule(
+        waRule,
+        "Nadia",
+        "Order",
+        simSlotIndex = com.example.automation.SimSlotResolver.SOURCE_WHATSAPP_BUSINESS,
+      )
+    )
+    assertFalse(SmsForwarder.matchesRule(waRule, "bKash", "OTP", simSlotIndex = 1))
+
+    val formattedWa =
+      SmsForwarder.formatForwardedBody(
+        waRule,
+        "Rahim",
+        "Hello",
+        simSlotIndex = com.example.automation.SimSlotResolver.SOURCE_WHATSAPP,
+      )
+    assertTrue(formattedWa.startsWith("💬 WhatsApp from Rahim"))
   }
 }

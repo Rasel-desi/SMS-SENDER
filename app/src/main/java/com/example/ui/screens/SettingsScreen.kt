@@ -62,12 +62,14 @@ fun SettingsScreen(
   onRequestAccessibilitySetup: () -> Unit,
   onRequestExactAlarmSetup: () -> Unit,
   onRequestNotificationPermission: () -> Unit,
+  onRequestNotificationAccess: () -> Unit = {},
   onRequestSmsPermission: () -> Unit,
   onRequestSimPermission: () -> Unit = onRequestSmsPermission,
   onOpenAppInfo: () -> Unit = {},
   onToggleAutoReturn: (Boolean) -> Unit,
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
+  onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
   onSelectCountryCode: (String) -> Unit = {},
   onSelectLanguage: (AppLanguage) -> Unit,
   modifier: Modifier = Modifier,
@@ -78,6 +80,7 @@ fun SettingsScreen(
     listOf(
       readiness.hasIncomingSmsPermissions,
       readiness.hasPhoneStatePermission,
+      readiness.hasNotificationListenerAccess,
       readiness.isAccessibilityEnabled,
       readiness.canScheduleExactAlarms,
       readiness.hasNotificationPermission,
@@ -140,7 +143,11 @@ fun SettingsScreen(
         }
       }
 
-      if (!readiness.hasIncomingSmsPermissions || !readiness.isAccessibilityEnabled) {
+      if (
+        !readiness.hasIncomingSmsPermissions ||
+          !readiness.isAccessibilityEnabled ||
+          !readiness.hasNotificationListenerAccess
+      ) {
         item {
           ElevatedCard(
             shape = MaterialTheme.shapes.medium,
@@ -217,6 +224,22 @@ fun SettingsScreen(
             if (readiness.hasPhoneStatePermission) null else strings.grantDualSimPermissionBtn,
           onAction = onRequestSimPermission,
           testTag = "setup_sim_permission_btn",
+        )
+      }
+
+      item {
+        PermissionCheckCard(
+          icon = Icons.Rounded.Notifications,
+          title = strings.notificationListenerTitle,
+          description =
+            if (readiness.hasNotificationListenerAccess) strings.notificationListenerGrantedDesc
+            else strings.notificationListenerDeniedDesc,
+          isOk = readiness.hasNotificationListenerAccess,
+          actionLabel =
+            if (readiness.hasNotificationListenerAccess) strings.openSettingsBtn
+            else strings.grantNotificationListenerBtn,
+          onAction = onRequestNotificationAccess,
+          testTag = "setup_notification_listener_btn",
         )
       }
 
@@ -337,7 +360,8 @@ fun SettingsScreen(
           uiState = uiState,
           onToggleMonitorSim1 = onToggleMonitorSim1,
           onToggleMonitorSim2 = onToggleMonitorSim2,
-          onRequestSimPermission = onRequestSmsPermission,
+          onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
+          onRequestSimPermission = onRequestSimPermission,
         )
       }
 
@@ -512,6 +536,7 @@ private fun SimMonitoringSettingsCard(
   uiState: MainUiState,
   onToggleMonitorSim1: (Boolean) -> Unit,
   onToggleMonitorSim2: (Boolean) -> Unit,
+  onToggleMonitorWhatsApp: (Boolean) -> Unit,
   onRequestSimPermission: () -> Unit,
 ) {
   val strings = uiState.strings
@@ -587,6 +612,18 @@ private fun SimMonitoringSettingsCard(
         checked = uiState.monitorSim2,
         onCheckedChange = onToggleMonitorSim2,
         switchTestTag = "monitor_sim_2_switch",
+      )
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+      SimMonitorToggleRow(
+        title = strings.monitorWhatsAppTitle,
+        description =
+          if (uiState.monitorWhatsApp) strings.monitorWhatsAppEnabledDesc
+          else strings.monitorWhatsAppDisabledDesc,
+        checked = uiState.monitorWhatsApp,
+        onCheckedChange = onToggleMonitorWhatsApp,
+        switchTestTag = "monitor_whatsapp_switch",
       )
 
       if (!uiState.monitorSim1 && !uiState.monitorSim2) {

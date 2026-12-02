@@ -533,8 +533,12 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 },
                 onToggleMonitorSim1 = viewModel::setMonitorSim1,
                 onToggleMonitorSim2 = viewModel::setMonitorSim2,
+                onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
                 onRequestSimPermission = {
                   phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                },
+                onRequestNotificationAccess = {
+                  WhatsAppLauncher.openNotificationListenerSettings(context)
                 },
               )
             }
@@ -589,6 +593,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                   }
                 },
+                onRequestNotificationAccess = {
+                  WhatsAppLauncher.openNotificationListenerSettings(context)
+                },
                 onRequestSmsPermission = { requestCoreSmsPermissions() },
                 onRequestSimPermission = {
                   phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
@@ -597,6 +604,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 onToggleAutoReturn = viewModel::setAutoReturnAfterSend,
                 onToggleMonitorSim1 = viewModel::setMonitorSim1,
                 onToggleMonitorSim2 = viewModel::setMonitorSim2,
+                onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
                 onSelectCountryCode = viewModel::setDefaultCountryCode,
                 onSelectLanguage = viewModel::setLanguage,
               )
@@ -617,6 +625,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
       readiness = uiState.readiness,
       onRequestSimPermission = {
         phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+      },
+      onRequestNotificationAccess = {
+        WhatsAppLauncher.openNotificationListenerSettings(context)
       },
       onDismiss = { showScheduleSheet = false },
       onSaveIncomingSmsForward = {
@@ -709,20 +720,34 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           includeSenderHeader = includeSenderHeader,
           autoTapEnabled = autoTapEnabled,
         )
-        if (simSlotFilter == SimSlotFilter.SIM_1 || simSlotFilter == SimSlotFilter.ALL) {
-          viewModel.setMonitorSim1(true)
-        }
-        if (simSlotFilter == SimSlotFilter.SIM_2 || simSlotFilter == SimSlotFilter.ALL) {
-          viewModel.setMonitorSim2(true)
-        }
-        showScheduleSheet = false
-        Toast.makeText(context, strings.incomingForwardRuleSavedToast, Toast.LENGTH_SHORT).show()
-        if (!uiState.readiness.hasIncomingSmsPermissions) {
-          requestCoreSmsPermissions()
-        } else if (
-          simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
-        ) {
-          phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        when (simSlotFilter) {
+          SimSlotFilter.WHATSAPP -> {
+            viewModel.setMonitorWhatsApp(true)
+            showScheduleSheet = false
+            Toast.makeText(context, strings.incomingForwardRuleSavedToast, Toast.LENGTH_SHORT).show()
+            if (!uiState.readiness.hasNotificationListenerAccess) {
+              WhatsAppLauncher.openNotificationListenerSettings(context)
+            }
+          }
+          SimSlotFilter.SIM_1,
+          SimSlotFilter.SIM_2,
+          SimSlotFilter.ALL -> {
+            if (simSlotFilter == SimSlotFilter.SIM_1 || simSlotFilter == SimSlotFilter.ALL) {
+              viewModel.setMonitorSim1(true)
+            }
+            if (simSlotFilter == SimSlotFilter.SIM_2 || simSlotFilter == SimSlotFilter.ALL) {
+              viewModel.setMonitorSim2(true)
+            }
+            showScheduleSheet = false
+            Toast.makeText(context, strings.incomingForwardRuleSavedToast, Toast.LENGTH_SHORT).show()
+            if (!uiState.readiness.hasIncomingSmsPermissions) {
+              requestCoreSmsPermissions()
+            } else if (
+              simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
+            ) {
+              phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            }
+          }
         }
       },
       onSave = {
@@ -780,6 +805,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
       },
       onRequestDualSimPermission = {
         phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+      },
+      onRequestNotificationAccess = {
+        WhatsAppLauncher.openNotificationListenerSettings(context)
       },
       onSave = {
           existingId,
@@ -848,12 +876,19 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           existingLastForwardedAt = existingLastForwardedAt,
         )
         showSmsRuleSheet = false
-        if (!uiState.readiness.hasIncomingSmsPermissions) {
-          requestCoreSmsPermissions()
-        } else if (simSlotFilter != com.example.data.SimSlotFilter.ALL &&
-          !uiState.readiness.hasPhoneStatePermission
-        ) {
-          phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        if (simSlotFilter == SimSlotFilter.WHATSAPP) {
+          viewModel.setMonitorWhatsApp(true)
+          if (!uiState.readiness.hasNotificationListenerAccess) {
+            WhatsAppLauncher.openNotificationListenerSettings(context)
+          }
+        } else {
+          if (!uiState.readiness.hasIncomingSmsPermissions) {
+            requestCoreSmsPermissions()
+          } else if (
+            simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
+          ) {
+            phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+          }
         }
       },
     )

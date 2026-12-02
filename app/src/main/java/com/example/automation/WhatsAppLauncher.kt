@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.view.accessibility.AccessibilityManager
+import androidx.core.app.NotificationManagerCompat
 import com.example.data.WhatsAppType
 
 object WhatsAppLauncher {
@@ -88,6 +89,33 @@ object WhatsAppLauncher {
           }
         )
       } catch (_: Exception) {}
+    }
+  }
+
+  fun isNotificationListenerEnabled(context: Context): Boolean {
+    return try {
+      if (NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)) {
+        return true
+      }
+      val expected = ComponentName(context, IncomingNotificationListenerService::class.java)
+      val settingValue =
+        Settings.Secure.getString(context.contentResolver, "enabled_notification_listeners")
+          ?: return false
+      settingValue.split(':').any { ComponentName.unflattenFromString(it) == expected }
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  fun openNotificationListenerSettings(context: Context) {
+    try {
+      context.startActivity(
+        Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      )
+    } catch (_: Exception) {
+      openAppInfoSettings(context)
     }
   }
 

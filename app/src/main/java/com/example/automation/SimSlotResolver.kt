@@ -10,6 +10,12 @@ import android.telephony.SubscriptionManager
 import androidx.core.content.ContextCompat
 
 object SimSlotResolver {
+  const val SOURCE_WHATSAPP = 10
+  const val SOURCE_WHATSAPP_BUSINESS = 11
+
+  fun isWhatsAppSource(sourceSlot: Int): Boolean =
+    sourceSlot == SOURCE_WHATSAPP || sourceSlot == SOURCE_WHATSAPP_BUSINESS
+
   fun hasPhoneStatePermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
       PackageManager.PERMISSION_GRANTED

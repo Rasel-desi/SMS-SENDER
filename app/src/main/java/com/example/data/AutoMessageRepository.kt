@@ -28,6 +28,7 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     val COUNTRY_CODE = stringPreferencesKey("default_country_code")
     val MONITOR_SIM_1 = booleanPreferencesKey("monitor_sim_1")
     val MONITOR_SIM_2 = booleanPreferencesKey("monitor_sim_2")
+    val MONITOR_WHATSAPP = booleanPreferencesKey("monitor_whatsapp")
   }
 
   val recipients: Flow<List<RecipientEntity>> = recipientDao.observeAll()
@@ -57,6 +58,9 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
   val monitorSim2: Flow<Boolean> =
     appContext.dataStore.data.map { prefs -> prefs[PrefKeys.MONITOR_SIM_2] ?: true }
 
+  val monitorWhatsApp: Flow<Boolean> =
+    appContext.dataStore.data.map { prefs -> prefs[PrefKeys.MONITOR_WHATSAPP] ?: true }
+
   suspend fun setLanguage(language: AppLanguage) {
     appContext.dataStore.edit { it[PrefKeys.LANGUAGE] = language.name }
   }
@@ -75,6 +79,10 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
 
   suspend fun setMonitorSim2(enabled: Boolean) {
     appContext.dataStore.edit { it[PrefKeys.MONITOR_SIM_2] = enabled }
+  }
+
+  suspend fun setMonitorWhatsApp(enabled: Boolean) {
+    appContext.dataStore.edit { it[PrefKeys.MONITOR_WHATSAPP] = enabled }
   }
 
   fun recipientsByPlatform(platform: ForwardChannel): Flow<List<RecipientEntity>> =

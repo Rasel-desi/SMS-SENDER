@@ -90,6 +90,7 @@ fun ScheduleEditorSheet(
   editingSchedule: ScheduledMessageEntity?,
   readiness: SystemReadiness = SystemReadiness(),
   onRequestSimPermission: () -> Unit = {},
+  onRequestNotificationAccess: () -> Unit = {},
   onDismiss: () -> Unit,
   onSaveIncomingSmsForward: (
     recipientId: Long?,
@@ -177,6 +178,7 @@ fun ScheduleEditorSheet(
     mutableStateOf(editingSchedule?.autoTapEnabled ?: true)
   }
   var isIncomingForwardMode by remember(editingSchedule) { mutableStateOf(false) }
+  var forwardWhatsAppSource by remember(editingSchedule) { mutableStateOf(false) }
   var forwardSim1 by remember(editingSchedule) { mutableStateOf(true) }
   var forwardSim2 by remember(editingSchedule) { mutableStateOf(true) }
   var senderFilter by remember(editingSchedule) { mutableStateOf("") }
@@ -599,97 +601,160 @@ fun ScheduleEditorSheet(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-              Icon(
-                imageVector = AppIcons.SimCard,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = strings.forwardIncomingSimTitle,
-                style = MaterialTheme.typography.labelLarge,
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-                Text(
-                  text =
-                    if (readiness.sim1CarrierName.isNotBlank())
-                      "${strings.simSlot1} (${readiness.sim1CarrierName})"
-                    else strings.simSlot1,
-                  style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                  text = strings.forwardIncomingSim1Desc,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = forwardSim1,
-                onCheckedChange = {
-                  forwardSim1 = it
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+              SegmentedButton(
+                selected = !forwardWhatsAppSource,
+                onClick = {
+                  forwardWhatsAppSource = false
                   errorText = null
                 },
-                modifier = Modifier.testTag("schedule_forward_sim1_switch"),
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                modifier = Modifier.testTag("schedule_forward_source_sim"),
+              ) {
                 Text(
-                  text =
-                    if (readiness.sim2CarrierName.isNotBlank())
-                      "${strings.simSlot2} (${readiness.sim2CarrierName})"
-                    else strings.simSlot2,
-                  style = MaterialTheme.typography.titleSmall,
-                )
-                Text(
-                  text = strings.forwardIncomingSim2Desc,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  text = strings.forwardSourceSimSms,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
                 )
               }
-              Switch(
-                checked = forwardSim2,
-                onCheckedChange = {
-                  forwardSim2 = it
+              SegmentedButton(
+                selected = forwardWhatsAppSource,
+                onClick = {
+                  forwardWhatsAppSource = true
                   errorText = null
                 },
-                modifier = Modifier.testTag("schedule_forward_sim2_switch"),
-              )
+                shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                modifier = Modifier.testTag("schedule_forward_source_whatsapp"),
+              ) {
+                Text(
+                  text = strings.forwardSourceWhatsApp,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
 
-            if ((forwardSim1 != forwardSim2) && !readiness.hasPhoneStatePermission) {
+            if (!forwardWhatsAppSource) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+              ) {
+                Icon(
+                  imageVector = AppIcons.SimCard,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = strings.forwardIncomingSimTitle,
+                  style = MaterialTheme.typography.labelLarge,
+                )
+              }
+
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                Text(
-                  text = strings.dualSimPermissionHint,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                  Text(
+                    text =
+                      if (readiness.sim1CarrierName.isNotBlank())
+                        "${strings.simSlot1} (${readiness.sim1CarrierName})"
+                      else strings.simSlot1,
+                    style = MaterialTheme.typography.titleSmall,
+                  )
+                  Text(
+                    text = strings.forwardIncomingSim1Desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Switch(
+                  checked = forwardSim1,
+                  onCheckedChange = {
+                    forwardSim1 = it
+                    errorText = null
+                  },
+                  modifier = Modifier.testTag("schedule_forward_sim1_switch"),
                 )
-                TextButton(
-                  onClick = onRequestSimPermission,
-                  modifier = Modifier.heightIn(min = 48.dp).testTag("schedule_grant_sim_btn"),
+              }
+
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                  Text(
+                    text =
+                      if (readiness.sim2CarrierName.isNotBlank())
+                        "${strings.simSlot2} (${readiness.sim2CarrierName})"
+                      else strings.simSlot2,
+                    style = MaterialTheme.typography.titleSmall,
+                  )
+                  Text(
+                    text = strings.forwardIncomingSim2Desc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                Switch(
+                  checked = forwardSim2,
+                  onCheckedChange = {
+                    forwardSim2 = it
+                    errorText = null
+                  },
+                  modifier = Modifier.testTag("schedule_forward_sim2_switch"),
+                )
+              }
+
+              if ((forwardSim1 != forwardSim2) && !readiness.hasPhoneStatePermission) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
                 ) {
-                  Text(strings.grantDualSimPermissionBtn)
+                  Text(
+                    text = strings.dualSimPermissionHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  )
+                  TextButton(
+                    onClick = onRequestSimPermission,
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("schedule_grant_sim_btn"),
+                  ) {
+                    Text(strings.grantDualSimPermissionBtn)
+                  }
+                }
+              }
+            } else {
+              Text(
+                text = strings.whatsAppForwardRouteSummary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+
+              if (!readiness.hasNotificationListenerAccess) {
+                Row(
+                  modifier = Modifier.fillMaxWidth(),
+                  horizontalArrangement = Arrangement.SpaceBetween,
+                  verticalAlignment = Alignment.CenterVertically,
+                ) {
+                  Text(
+                    text = strings.whatsAppPermissionHint,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                  )
+                  TextButton(
+                    onClick = onRequestNotificationAccess,
+                    modifier =
+                      Modifier.heightIn(min = 48.dp).testTag("schedule_grant_notif_access_btn"),
+                  ) {
+                    Text(strings.grantNotificationListenerBtn)
+                  }
                 }
               }
             }
@@ -819,12 +884,13 @@ fun ScheduleEditorSheet(
               !isIncomingForwardMode && messageText.isBlank() -> {
                 errorText = strings.validationMissingMessage
               }
-              isIncomingForwardMode && !forwardSim1 && !forwardSim2 -> {
+              isIncomingForwardMode && !forwardWhatsAppSource && !forwardSim1 && !forwardSim2 -> {
                 errorText = strings.validationSelectAtLeastOneSim
               }
               isIncomingForwardMode -> {
                 val resolvedSimFilter =
                   when {
+                    forwardWhatsAppSource -> SimSlotFilter.WHATSAPP
                     forwardSim1 && forwardSim2 -> SimSlotFilter.ALL
                     forwardSim1 -> SimSlotFilter.SIM_1
                     else -> SimSlotFilter.SIM_2

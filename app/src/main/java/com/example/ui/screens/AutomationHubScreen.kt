@@ -46,7 +46,9 @@ fun AutomationHubScreen(
   onCreateNewSchedule: () -> Unit,
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
+  onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
   onRequestSimPermission: () -> Unit = {},
+  onRequestNotificationAccess: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -99,7 +101,9 @@ fun AutomationHubScreen(
         onCreateNewRule = onCreateNewRule,
         onToggleMonitorSim1 = onToggleMonitorSim1,
         onToggleMonitorSim2 = onToggleMonitorSim2,
+        onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
         onRequestSimPermission = onRequestSimPermission,
+        onRequestNotificationAccess = onRequestNotificationAccess,
         modifier = Modifier.weight(1f),
       )
     } else {

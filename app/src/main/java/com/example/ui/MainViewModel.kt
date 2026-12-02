@@ -56,6 +56,7 @@ data class SystemReadiness(
   val hasReadSmsPermission: Boolean = false,
   val hasSendSmsPermission: Boolean = false,
   val hasPhoneStatePermission: Boolean = false,
+  val hasNotificationListenerAccess: Boolean = false,
   val sim1CarrierName: String = "",
   val sim2CarrierName: String = "",
 ) {
@@ -100,6 +101,7 @@ data class MainUiState(
   val scheduleFilter: ScheduleFilter = ScheduleFilter.ALL,
   val monitorSim1: Boolean = true,
   val monitorSim2: Boolean = true,
+  val monitorWhatsApp: Boolean = true,
 ) {
   val strings: AppStrings
     get() = AppStrings.forLanguage(language)
@@ -126,6 +128,7 @@ private data class PrefsSnapshot(
   val filter: ScheduleFilter,
   val monitorSim1: Boolean,
   val monitorSim2: Boolean,
+  val monitorWhatsApp: Boolean,
 )
 
 private val knownChannelLabels =
@@ -249,7 +252,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val filterFlow = MutableStateFlow(ScheduleFilter.ALL)
 
   private val simMonitoringFlow =
-    combine(repository.monitorSim1, repository.monitorSim2) { sim1, sim2 -> sim1 to sim2 }
+    combine(
+      repository.monitorSim1,
+      repository.monitorSim2,
+      repository.monitorWhatsApp,
+    ) { sim1, sim2, wa -> Triple(sim1, sim2, wa) }
 
   private val prefsFlow =
     combine(
@@ -257,7 +264,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.autoReturnAfterSend,
       repository.defaultCountryCode,
       readinessFlow,
-      combine(filterFlow, simMonitoringFlow) { filter, simPair -> filter to simPair },
+      combine(filterFlow, simMonitoringFlow) { filter, simTriple -> filter to simTriple },
     ) { language, autoReturn, countryCode, readiness, filterAndSims ->
       PrefsSnapshot(
         language = language,
@@ -267,6 +274,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         filter = filterAndSims.first,
         monitorSim1 = filterAndSims.second.first,
         monitorSim2 = filterAndSims.second.second,
+        monitorWhatsApp = filterAndSims.second.third,
       )
     }
 
@@ -328,6 +336,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           scheduleFilter = prefs.filter,
           monitorSim1 = prefs.monitorSim1,
           monitorSim2 = prefs.monitorSim2,
+          monitorWhatsApp = prefs.monitorWhatsApp,
         )
       }
       .stateIn(
@@ -377,6 +386,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         hasReadSmsPermission = SmsForwarder.hasReadSmsPermission(appContext),
         hasSendSmsPermission = SmsForwarder.hasSendSmsPermission(appContext),
         hasPhoneStatePermission = SimSlotResolver.hasPhoneStatePermission(appContext),
+        hasNotificationListenerAccess = WhatsAppLauncher.isNotificationListenerEnabled(appContext),
         sim1CarrierName = sim1Carrier,
         sim2CarrierName = sim2Carrier,
       )
@@ -402,6 +412,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun setMonitorSim2(enabled: Boolean) {
     viewModelScope.launch { repository.setMonitorSim2(enabled) }
+  }
+
+  fun setMonitorWhatsApp(enabled: Boolean) {
+    viewModelScope.launch { repository.setMonitorWhatsApp(enabled) }
   }
 
   fun setDefaultCountryCode(code: String) {
@@ -851,14 +865,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       when (rule.simSlotFilter) {
         SimSlotFilter.SIM_1 -> 1
         SimSlotFilter.SIM_2 -> 2
+        SimSlotFilter.WHATSAPP -> SimSlotResolver.SOURCE_WHATSAPP
         SimSlotFilter.ALL -> 1
+      }
+    val sampleBody =
+      if (rule.simSlotFilter == SimSlotFilter.WHATSAPP) {
+        "Test WhatsApp notification forwarding from SMS- Sender."
+      } else {
+        "Test SMS forwarding from SMS- Sender."
       }
     viewModelScope.launch {
       SmsForwarder.forwardIncomingSms(
         context = appContext,
         repository = repository,
         sender = "Test Sender (+8801700000000)",
-        body = "Test SMS forwarding from SMS- Sender.",
+        body = sampleBody,
         matchingRules = listOf(rule.copy(isEnabled = true)),
         simSlotIndex = testSimSlot,
       )
@@ -868,15 +889,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun forwardIncomingSmsManually(sms: IncomingSmsEntity) {
     val strings = uiState.value.strings
     val enabledRules = uiState.value.smsRules.filter { it.isEnabled }
+    val isWhatsApp = SimSlotResolver.isWhatsAppSource(sms.simSlotIndex)
     val matching =
       enabledRules
         .filter { SmsForwarder.matchesRule(it, sms.sender, sms.body, sms.simSlotIndex) }
         .ifEmpty {
           enabledRules
             .filter {
-              it.simSlotFilter == SimSlotFilter.ALL ||
-                (it.simSlotFilter == SimSlotFilter.SIM_1 && sms.simSlotIndex == 1) ||
-                (it.simSlotFilter == SimSlotFilter.SIM_2 && sms.simSlotIndex == 2)
+              when {
+                isWhatsApp -> it.simSlotFilter == SimSlotFilter.WHATSAPP
+                else ->
+                  it.simSlotFilter == SimSlotFilter.ALL ||
+                    (it.simSlotFilter == SimSlotFilter.SIM_1 && sms.simSlotIndex == 1) ||
+                    (it.simSlotFilter == SimSlotFilter.SIM_2 && sms.simSlotIndex == 2)
+              }
             }
             .take(1)
         }

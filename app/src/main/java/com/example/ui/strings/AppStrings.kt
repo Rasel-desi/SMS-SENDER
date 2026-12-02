@@ -1,5 +1,6 @@
 package com.example.ui.strings
 
+import com.example.automation.SimSlotResolver
 import com.example.data.AppLanguage
 import com.example.data.ForwardChannel
 import com.example.data.LogStatus
@@ -317,6 +318,19 @@ sealed class AppStrings {
   abstract val validationSelectAtLeastOneSim: String
   abstract val saveIncomingForwardBtn: String
   abstract val incomingForwardRuleSavedToast: String
+  abstract val incomingSourceWhatsApp: String
+  abstract val incomingSourceWaBusiness: String
+  abstract val notificationListenerTitle: String
+  abstract val notificationListenerGrantedDesc: String
+  abstract val notificationListenerDeniedDesc: String
+  abstract val grantNotificationListenerBtn: String
+  abstract val monitorWhatsAppTitle: String
+  abstract val monitorWhatsAppEnabledDesc: String
+  abstract val monitorWhatsAppDisabledDesc: String
+  abstract val forwardSourceSimSms: String
+  abstract val forwardSourceWhatsApp: String
+  abstract val whatsAppForwardRouteSummary: String
+  abstract val whatsAppPermissionHint: String
 
   fun repeatLabel(mode: RepeatMode): String =
     when (mode) {
@@ -400,12 +414,15 @@ sealed class AppStrings {
       SimSlotFilter.ALL -> simSlotAll
       SimSlotFilter.SIM_1 -> simSlot1
       SimSlotFilter.SIM_2 -> simSlot2
+      SimSlotFilter.WHATSAPP -> incomingSourceWhatsApp
     }
 
   fun incomingSimBadge(simSlotIndex: Int): String? =
     when (simSlotIndex) {
       1 -> simSlot1
       2 -> simSlot2
+      SimSlotResolver.SOURCE_WHATSAPP -> incomingSourceWhatsApp
+      SimSlotResolver.SOURCE_WHATSAPP_BUSINESS -> incomingSourceWaBusiness
       else -> null
     }
 
@@ -731,8 +748,27 @@ sealed class AppStrings {
     override val forwardIncomingSim1Desc = "সিম ১-এ আসা SMS স্বয়ংক্রিয়ভাবে প্রাপকের কাছে যাবে"
     override val forwardIncomingSim2Desc = "সিম ২-এ আসা SMS স্বয়ংক্রিয়ভাবে প্রাপকের কাছে যাবে"
     override val validationSelectAtLeastOneSim = "অনুগ্রহ করে অন্তত সিম ১ অথবা সিম ২ নির্বাচন করুন"
-    override val saveIncomingForwardBtn = "SMS ফরওয়ার্ড সেভ করুন"
-    override val incomingForwardRuleSavedToast = "সিম ইনকামিং SMS ফরওয়ার্ড সেট করা হয়েছে"
+    override val saveIncomingForwardBtn = "অটো ফরওয়ার্ড সেভ করুন"
+    override val incomingForwardRuleSavedToast = "ইনকামিং মেসেজ অটো ফরওয়ার্ড সেট করা হয়েছে"
+    override val incomingSourceWhatsApp = "WhatsApp"
+    override val incomingSourceWaBusiness = "WA Business"
+    override val notificationListenerTitle = "WhatsApp নোটিফিকেশন অ্যাক্সেস"
+    override val notificationListenerGrantedDesc =
+      "সিমের SMS ছাড়াই ইনকামিং WhatsApp ও WA Business মেসেজ পড়ে অটো ফরওয়ার্ড করতে পারবে।"
+    override val notificationListenerDeniedDesc =
+      "সিমের SMS অনুমতি ছাড়াই WhatsApp মেসেজ অটো ফরওয়ার্ড করতে Notification Access চালু করুন।"
+    override val grantNotificationListenerBtn = "নোটিফিকেশন অনুমতি"
+    override val monitorWhatsAppTitle = "WhatsApp মেসেজ অটো ফরওয়ার্ড"
+    override val monitorWhatsAppEnabledDesc =
+      "WhatsApp ও WA Business-এ আসা মেসেজ মিললে অটো ফরওয়ার্ড হবে"
+    override val monitorWhatsAppDisabledDesc =
+      "WhatsApp ইনকামিং মেসেজ অটো ফরওয়ার্ড সাময়িকভাবে বন্ধ আছে"
+    override val forwardSourceSimSms = "সিম SMS"
+    override val forwardSourceWhatsApp = "WhatsApp মেসেজ"
+    override val whatsAppForwardRouteSummary =
+      "সিমের SMS ছাড়াই WhatsApp ও WA Business-এ আসা ইনকামিং মেসেজ অটো ফরওয়ার্ড হবে (নোটিফিকেশন অন থাকতে হবে)।"
+    override val whatsAppPermissionHint =
+      "WhatsApp মেসেজ পড়তে নিচের বাটন থেকে Notification Access চালু করুন।"
   }
 
   object English : AppStrings() {
@@ -1055,8 +1091,27 @@ sealed class AppStrings {
     override val forwardIncomingSim1Desc = "Automatically forward SMS received on SIM 1"
     override val forwardIncomingSim2Desc = "Automatically forward SMS received on SIM 2"
     override val validationSelectAtLeastOneSim = "Please select at least SIM 1 or SIM 2"
-    override val saveIncomingForwardBtn = "Save SMS Forward"
-    override val incomingForwardRuleSavedToast = "Incoming SMS forward rule saved"
+    override val saveIncomingForwardBtn = "Save Auto Forward"
+    override val incomingForwardRuleSavedToast = "Incoming auto-forward rule saved"
+    override val incomingSourceWhatsApp = "WhatsApp"
+    override val incomingSourceWaBusiness = "WA Business"
+    override val notificationListenerTitle = "WhatsApp Notification Access"
+    override val notificationListenerGrantedDesc =
+      "Reads incoming WhatsApp & WA Business notifications to forward without SIM SMS permissions."
+    override val notificationListenerDeniedDesc =
+      "Enable Notification Access to auto-forward incoming WhatsApp messages without SIM SMS."
+    override val grantNotificationListenerBtn = "Allow Access"
+    override val monitorWhatsAppTitle = "WhatsApp Auto-Forwarding"
+    override val monitorWhatsAppEnabledDesc =
+      "Incoming WhatsApp & WA Business messages will be forwarded automatically"
+    override val monitorWhatsAppDisabledDesc =
+      "Incoming WhatsApp message auto-forwarding is paused"
+    override val forwardSourceSimSms = "SIM SMS"
+    override val forwardSourceWhatsApp = "WhatsApp"
+    override val whatsAppForwardRouteSummary =
+      "Forwards incoming WhatsApp & WA Business messages without needing SIM SMS permissions (keep notifications enabled)."
+    override val whatsAppPermissionHint =
+      "Grant Notification Access so the app can read incoming WhatsApp messages."
   }
 
   companion object {

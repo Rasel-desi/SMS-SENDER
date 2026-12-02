@@ -65,6 +65,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.automation.SimSlotResolver
 import com.example.data.IncomingSmsEntity
 import com.example.data.PhoneUtils
 import com.example.data.SimSlotFilter
@@ -91,6 +92,7 @@ fun filterIncomingSms(
         SimSlotFilter.ALL -> true
         SimSlotFilter.SIM_1 -> sms.simSlotIndex == 1
         SimSlotFilter.SIM_2 -> sms.simSlotIndex == 2
+        SimSlotFilter.WHATSAPP -> SimSlotResolver.isWhatsAppSource(sms.simSlotIndex)
       }
     val matchesQuery =
       q.isEmpty() ||
@@ -131,7 +133,9 @@ fun SmsForwardScreen(
   onCreateNewRule: () -> Unit,
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
+  onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
   onRequestSimPermission: () -> Unit = {},
+  onRequestNotificationAccess: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -159,6 +163,8 @@ fun SmsForwardScreen(
           uiState.smsRules.filter {
             it.simSlotFilter == SimSlotFilter.SIM_2 || it.simSlotFilter == SimSlotFilter.ALL
           }
+        SimSlotFilter.WHATSAPP ->
+          uiState.smsRules.filter { it.simSlotFilter == SimSlotFilter.WHATSAPP }
       }
     }
 
@@ -183,7 +189,9 @@ fun SmsForwardScreen(
           uiState = uiState,
           onToggleMonitorSim1 = onToggleMonitorSim1,
           onToggleMonitorSim2 = onToggleMonitorSim2,
+          onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
           onRequestSimPermission = onRequestSimPermission,
+          onRequestNotificationAccess = onRequestNotificationAccess,
         )
       }
 
@@ -335,6 +343,10 @@ fun SmsForwardScreen(
                       SimSlotFilter.ALL -> uiState.incomingSmsList.size
                       SimSlotFilter.SIM_1 -> uiState.incomingSmsList.count { it.simSlotIndex == 1 }
                       SimSlotFilter.SIM_2 -> uiState.incomingSmsList.count { it.simSlotIndex == 2 }
+                      SimSlotFilter.WHATSAPP ->
+                        uiState.incomingSmsList.count {
+                          SimSlotResolver.isWhatsAppSource(it.simSlotIndex)
+                        }
                     }
                   FilterChip(
                     selected = inboxSimFilter == slotFilter,
@@ -465,9 +477,11 @@ fun SmsForwardScreen(
           }
         } else {
           item {
-            Row(
+            @OptIn(ExperimentalLayoutApi::class)
+            FlowRow(
               modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
               SimSlotFilter.entries.forEach { slotFilter ->
                 val count =
@@ -483,6 +497,8 @@ fun SmsForwardScreen(
                         it.simSlotFilter == SimSlotFilter.SIM_2 ||
                           it.simSlotFilter == SimSlotFilter.ALL
                       }
+                    SimSlotFilter.WHATSAPP ->
+                      uiState.smsRules.count { it.simSlotFilter == SimSlotFilter.WHATSAPP }
                   }
                 FilterChip(
                   selected = selectedRuleSimFilter == slotFilter,
@@ -835,7 +851,9 @@ private fun SimQuickMonitorCard(
   uiState: MainUiState,
   onToggleMonitorSim1: (Boolean) -> Unit,
   onToggleMonitorSim2: (Boolean) -> Unit,
+  onToggleMonitorWhatsApp: (Boolean) -> Unit,
   onRequestSimPermission: () -> Unit,
+  onRequestNotificationAccess: () -> Unit,
 ) {
   val strings = uiState.strings
   val readiness = uiState.readiness
@@ -965,7 +983,75 @@ private fun SimQuickMonitorCard(
         }
       }
 
-      if (!uiState.monitorSim1 && !uiState.monitorSim2) {
+      Surface(
+        onClick = { onToggleMonitorWhatsApp(!uiState.monitorWhatsApp) },
+        shape = MaterialTheme.shapes.small,
+        color =
+          if (uiState.monitorWhatsApp) MaterialTheme.colorScheme.secondaryContainer
+          else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier =
+          Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sms_quick_monitor_whatsapp_btn"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = AppIcons.Chat,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = strings.monitorWhatsAppTitle,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (!readiness.hasNotificationListenerAccess) {
+                Text(
+                  text = strings.whatsAppPermissionHint,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+          }
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            if (!readiness.hasNotificationListenerAccess) {
+              TextButton(
+                onClick = onRequestNotificationAccess,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("sms_quick_grant_notif_btn"),
+              ) {
+                Text(
+                  text = strings.grantNotificationListenerBtn,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Switch(
+              checked = uiState.monitorWhatsApp,
+              onCheckedChange = null,
+            )
+          }
+        }
+      }
+
+      if (!uiState.monitorSim1 && !uiState.monitorSim2 && !uiState.monitorWhatsApp) {
         Text(
           text = strings.simMonitoringAllPausedHint,
           style = MaterialTheme.typography.labelSmall,

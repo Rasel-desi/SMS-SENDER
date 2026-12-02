@@ -217,9 +217,10 @@ object SmsForwarder {
     if (!rule.isEnabled) return false
 
     when (rule.simSlotFilter) {
-      SimSlotFilter.ALL -> Unit
+      SimSlotFilter.ALL -> if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
       SimSlotFilter.SIM_1 -> if (simSlotIndex != 1) return false
       SimSlotFilter.SIM_2 -> if (simSlotIndex != 2) return false
+      SimSlotFilter.WHATSAPP -> if (!SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
     }
 
     val senderFilter = rule.senderFilter.trim()
@@ -252,8 +253,14 @@ object SmsForwarder {
     simSlotIndex: Int = 0,
   ): String {
     return if (rule.includeSenderHeader) {
-      val simTag = if (simSlotIndex in 1..2) " (SIM $simSlotIndex)" else ""
-      "📩 SMS from $sender$simTag\n\n$body"
+      when (simSlotIndex) {
+        SimSlotResolver.SOURCE_WHATSAPP -> "💬 WhatsApp from $sender\n\n$body"
+        SimSlotResolver.SOURCE_WHATSAPP_BUSINESS -> "💬 WA Business from $sender\n\n$body"
+        else -> {
+          val simTag = if (simSlotIndex in 1..2) " (SIM $simSlotIndex)" else ""
+          "📩 SMS from $sender$simTag\n\n$body"
+        }
+      }
     } else {
       body
     }
@@ -345,6 +352,8 @@ object SmsForwarder {
               delay(1_500L)
             }
           }
+          val emailSubjectPrefix =
+            if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "WhatsApp from" else "SMS from"
           val result =
             forwardOverAppChannel(
               context = context,
@@ -353,7 +362,7 @@ object SmsForwarder {
               target = target,
               channel = channel,
               autoTapEnabled = rule.autoTapEnabled,
-              emailSubject = "SMS from $sender",
+              emailSubject = "$emailSubjectPrefix $sender",
               formattedText = formattedText,
               autoReturn = autoReturn,
               timestamp = now,
@@ -707,6 +716,10 @@ object SmsForwarder {
         channel = channel,
         autoReturnAfterSend = autoReturn,
       )
+    }
+
+    if (channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS) {
+      AutoSendStateManager.recordRecentForwardedBody(context, formattedText)
     }
 
     val launched = WhatsAppLauncher.launchChat(context, intent)

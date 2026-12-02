@@ -87,6 +87,7 @@ fun SmsForwardRuleSheet(
   onDismiss: () -> Unit,
   onRequestSendSmsPermission: () -> Unit,
   onRequestDualSimPermission: () -> Unit = {},
+  onRequestNotificationAccess: () -> Unit = {},
   onSave: (
     existingId: Long,
     ruleName: String,
@@ -602,8 +603,12 @@ fun SmsForwardRuleSheet(
             )
           }
 
-          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            SimSlotFilter.entries.forEachIndexed { index, slotOption ->
+          FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            SimSlotFilter.entries.forEach { slotOption ->
               val labelText =
                 when (slotOption) {
                   SimSlotFilter.ALL -> strings.simSlotAll
@@ -615,23 +620,30 @@ fun SmsForwardRuleSheet(
                     if (readiness.sim2CarrierName.isNotBlank())
                       "${strings.simSlot2} (${readiness.sim2CarrierName})"
                     else strings.simSlot2
+                  SimSlotFilter.WHATSAPP -> strings.incomingSourceWhatsApp
                 }
-              SegmentedButton(
+              FilterChip(
                 selected = simSlotFilter == slotOption,
                 onClick = { simSlotFilter = slotOption },
-                shape =
-                  SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = SimSlotFilter.entries.size,
-                  ),
+                leadingIcon =
+                  if (simSlotFilter == slotOption) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = {
+                  Text(
+                    text = labelText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                },
                 modifier = Modifier.testTag("sms_rule_sim_chip_${slotOption.name.lowercase()}"),
-              ) {
-                Text(
-                  text = labelText,
-                  maxLines = 1,
-                  overflow = TextOverflow.Ellipsis,
-                )
-              }
+              )
             }
           }
 
@@ -640,6 +652,7 @@ fun SmsForwardRuleSheet(
               SimSlotFilter.ALL -> strings.simSlotRouteSummaryAll
               SimSlotFilter.SIM_1 -> strings.simSlotRouteSummary1
               SimSlotFilter.SIM_2 -> strings.simSlotRouteSummary2
+              SimSlotFilter.WHATSAPP -> strings.whatsAppForwardRouteSummary
             }
           Text(
             text = summaryText,
@@ -647,7 +660,9 @@ fun SmsForwardRuleSheet(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
 
-          if (simSlotFilter != SimSlotFilter.ALL && !readiness.hasPhoneStatePermission) {
+          if ((simSlotFilter == SimSlotFilter.SIM_1 || simSlotFilter == SimSlotFilter.SIM_2) &&
+            !readiness.hasPhoneStatePermission
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -664,6 +679,29 @@ fun SmsForwardRuleSheet(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("sms_rule_grant_sim_btn"),
               ) {
                 Text(strings.grantDualSimPermissionBtn)
+              }
+            }
+          }
+
+          if (simSlotFilter == SimSlotFilter.WHATSAPP &&
+            !readiness.hasNotificationListenerAccess
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Text(
+                text = strings.whatsAppPermissionHint,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+              )
+              TextButton(
+                onClick = onRequestNotificationAccess,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("sms_rule_grant_notif_btn"),
+              ) {
+                Text(strings.grantNotificationListenerBtn)
               }
             }
           }
