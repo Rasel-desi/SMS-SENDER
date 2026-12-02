@@ -22,21 +22,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.ScheduleSend
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.GroupAdd
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -49,6 +41,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,6 +57,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -77,9 +71,12 @@ import com.example.automation.MessageAlarmScheduler
 import com.example.automation.NotificationHelper
 import com.example.automation.WhatsAppLauncher
 import com.example.data.ContactGroupEntity
+import com.example.data.ForwardChannel
 import com.example.data.RecipientEntity
 import com.example.data.ScheduledMessageEntity
+import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
+import com.example.data.WhatsAppType
 import com.example.ui.MainViewModel
 import com.example.ui.components.AccessibilityDisclosureDialog
 import com.example.ui.components.ContactGroupEditorSheet
@@ -93,12 +90,11 @@ import com.example.ui.screens.AutomationHubScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.SmsFilterRulesScreen
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.BartaAutoTheme
 
 const val ROUTE_HOME = "home"
 const val ROUTE_AUTOMATE = "automate"
-const val ROUTE_FILTER_RULES = "filter_rules"
 const val ROUTE_LOGS = "logs"
 const val ROUTE_CONTACTS = "contacts"
 const val ROUTE_SETTINGS = "settings"
@@ -146,7 +142,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
   var sendingToGroup by remember { mutableStateOf<ContactGroupEntity?>(null) }
 
   var showAccessibilityDisclosure by remember { mutableStateOf(false) }
+  var showRestrictedPermissionDialog by remember { mutableStateOf(false) }
   var showQuickTestSendSheet by remember { mutableStateOf(false) }
+  val activity = context as? ComponentActivity
 
   val notificationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -158,16 +156,58 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
       viewModel.refreshSystemReadiness()
       val readGranted = results[Manifest.permission.READ_SMS] == true
       val receiveGranted = results[Manifest.permission.RECEIVE_SMS] == true
-      val toastText =
-        if (readGranted && receiveGranted) strings.smsPermissionGrantedToast
-        else strings.smsPermissionDeniedToast
-      Toast.makeText(context, toastText, Toast.LENGTH_SHORT).show()
+      if (readGranted && receiveGranted) {
+        Toast.makeText(context, strings.smsPermissionGrantedToast, Toast.LENGTH_SHORT).show()
+      } else {
+        Toast.makeText(context, strings.smsPermissionDeniedToast, Toast.LENGTH_SHORT).show()
+        val canAskAgain =
+          activity != null &&
+            (ActivityCompat.shouldShowRequestPermissionRationale(
+              activity,
+              Manifest.permission.READ_SMS,
+            ) ||
+              ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.RECEIVE_SMS,
+              ))
+        if (!canAskAgain) {
+          showRestrictedPermissionDialog = true
+        }
+      }
     }
 
   val sendSmsPermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
       viewModel.refreshSystemReadiness()
+      if (!granted && activity != null &&
+        !ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.SEND_SMS)
+      ) {
+        showRestrictedPermissionDialog = true
+      }
     }
+
+  val phoneStatePermissionLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+      viewModel.refreshSystemReadiness()
+      if (!granted && activity != null &&
+        !ActivityCompat.shouldShowRequestPermissionRationale(
+          activity,
+          Manifest.permission.READ_PHONE_STATE,
+        )
+      ) {
+        showRestrictedPermissionDialog = true
+      }
+    }
+
+  fun requestCoreSmsPermissions() {
+    smsPermissionLauncher.launch(
+      arrayOf(
+        Manifest.permission.READ_SMS,
+        Manifest.permission.RECEIVE_SMS,
+        Manifest.permission.SEND_SMS,
+      )
+    )
+  }
 
   fun navigateToTab(route: String) {
     navController.navigate(route) {
@@ -199,18 +239,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
       topBar = {
         CenterAlignedTopAppBar(
           navigationIcon = {
-            if (currentRoute == ROUTE_FILTER_RULES) {
-              IconButton(
-                onClick = { navController.popBackStack() },
-                modifier = Modifier.testTag("top_back_button"),
-              ) {
-                Icon(
-                  imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                  contentDescription = strings.cancel,
-                  tint = MaterialTheme.colorScheme.primary,
-                )
-              }
-            } else if (currentRoute != ROUTE_HOME) {
+            if (currentRoute != ROUTE_HOME) {
               IconButton(
                 onClick = { navigateToTab(ROUTE_HOME) },
                 modifier = Modifier.testTag("top_home_button"),
@@ -226,9 +255,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           title = {
             Column {
               Text(
-                text =
-                  if (currentRoute == ROUTE_FILTER_RULES) strings.filterRulesScreenTitle
-                  else strings.appTitle,
+                text = strings.appTitle,
                 style = MaterialTheme.typography.titleLarge,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -262,9 +289,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
               onClick = { navigateToTab(ROUTE_AUTOMATE) },
               icon = {
                 Icon(
-                  imageVector =
-                    if (currentRoute == ROUTE_AUTOMATE) Icons.Rounded.ScheduleSend
-                    else Icons.Outlined.ScheduleSend,
+                  imageVector = AppIcons.ScheduleSend,
                   contentDescription = strings.tabAutomate,
                 )
               },
@@ -276,8 +301,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
               onClick = { navigateToTab(ROUTE_LOGS) },
               icon = {
                 Icon(
-                  imageVector =
-                    if (currentRoute == ROUTE_LOGS) Icons.Rounded.History else Icons.Outlined.History,
+                  imageVector = AppIcons.History,
                   contentDescription = strings.tabLogs,
                 )
               },
@@ -290,7 +314,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
               icon = {
                 Icon(
                   imageVector =
-                    if (currentRoute == ROUTE_CONTACTS) Icons.Rounded.Group else Icons.Outlined.Group,
+                    if (currentRoute == ROUTE_CONTACTS) AppIcons.Group else AppIcons.GroupOutlined,
                   contentDescription = strings.tabContacts,
                 )
               },
@@ -361,7 +385,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                   editingGroup = null
                   showGroupEditorSheet = true
                 },
-                icon = { Icon(Icons.Rounded.GroupAdd, contentDescription = null) },
+                icon = { Icon(AppIcons.GroupAdd, contentDescription = null) },
                 text = { Text(strings.createGroupBtn) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -373,26 +397,13 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                   editingRecipient = null
                   showRecipientSheet = true
                 },
-                icon = { Icon(Icons.Rounded.PersonAdd, contentDescription = null) },
+                icon = { Icon(AppIcons.PersonAdd, contentDescription = null) },
                 text = { Text(strings.addAccount) },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.testTag("fab_add_account"),
               )
             }
-          }
-          ROUTE_FILTER_RULES -> {
-            ExtendedFloatingActionButton(
-              onClick = {
-                editingSmsRule = null
-                showSmsRuleSheet = true
-              },
-              icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-              text = { Text(strings.newSmsRule) },
-              containerColor = MaterialTheme.colorScheme.primary,
-              contentColor = MaterialTheme.colorScheme.onPrimary,
-              modifier = Modifier.testTag("fab_new_filter_rule"),
-            )
           }
         }
       },
@@ -410,21 +421,21 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
             NavigationRailItem(
               selected = currentRoute == ROUTE_AUTOMATE,
               onClick = { navigateToTab(ROUTE_AUTOMATE) },
-              icon = { Icon(Icons.Rounded.ScheduleSend, contentDescription = strings.tabAutomate) },
+              icon = { Icon(AppIcons.ScheduleSend, contentDescription = strings.tabAutomate) },
               label = { Text(strings.tabAutomate) },
               modifier = Modifier.testTag("rail_automate"),
             )
             NavigationRailItem(
               selected = currentRoute == ROUTE_LOGS,
               onClick = { navigateToTab(ROUTE_LOGS) },
-              icon = { Icon(Icons.Rounded.History, contentDescription = strings.tabLogs) },
+              icon = { Icon(AppIcons.History, contentDescription = strings.tabLogs) },
               label = { Text(strings.tabLogs) },
               modifier = Modifier.testTag("rail_logs"),
             )
             NavigationRailItem(
               selected = currentRoute == ROUTE_CONTACTS,
               onClick = { navigateToTab(ROUTE_CONTACTS) },
-              icon = { Icon(Icons.Rounded.Group, contentDescription = strings.tabContacts) },
+              icon = { Icon(AppIcons.Group, contentDescription = strings.tabContacts) },
               label = { Text(strings.tabContacts) },
               modifier = Modifier.testTag("rail_contacts"),
             )
@@ -457,7 +468,11 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                   smsSubTab = 0
                   navigateToTab(ROUTE_AUTOMATE)
                 },
-                onNavigateFilterRules = { navigateToTab(ROUTE_FILTER_RULES) },
+                onNavigateSmsRules = {
+                  automationMode = 0
+                  smsSubTab = 1
+                  navigateToTab(ROUTE_AUTOMATE)
+                },
                 onNavigateLogs = { navigateToTab(ROUTE_LOGS) },
                 onNavigateContacts = { navigateToTab(ROUTE_CONTACTS) },
                 onNavigateSettings = { navigateToTab(ROUTE_SETTINGS) },
@@ -486,16 +501,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 onSelectMode = { automationMode = it },
                 smsSubTab = smsSubTab,
                 onSelectSmsSubTab = { smsSubTab = it },
-                onGrantSmsPermission = {
-                  smsPermissionLauncher.launch(
-                    arrayOf(
-                      Manifest.permission.READ_SMS,
-                      Manifest.permission.RECEIVE_SMS,
-                      Manifest.permission.SEND_SMS,
-                      Manifest.permission.READ_PHONE_STATE,
-                    )
-                  )
-                },
+                onGrantSmsPermission = { requestCoreSmsPermissions() },
                 onRefreshInbox = viewModel::syncDeviceInboxSms,
                 onClearInbox = viewModel::clearIncomingSms,
                 onForwardIncomingSms = viewModel::forwardIncomingSmsManually,
@@ -510,7 +516,6 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                   editingSmsRule = null
                   showSmsRuleSheet = true
                 },
-                onOpenFilterRulesScreen = { navigateToTab(ROUTE_FILTER_RULES) },
                 onSelectScheduleFilter = viewModel::setScheduleFilter,
                 onOpenSettings = { navigateToTab(ROUTE_SETTINGS) },
                 onToggleSchedule = viewModel::toggleScheduleEnabled,
@@ -526,22 +531,10 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                   preselectedRecipient = null
                   showScheduleSheet = true
                 },
-              )
-            }
-
-            composable(ROUTE_FILTER_RULES) {
-              SmsFilterRulesScreen(
-                uiState = uiState,
-                onToggleRule = viewModel::toggleSmsRuleEnabled,
-                onTestRule = viewModel::testSmsForwardRule,
-                onEditRule = { rule ->
-                  editingSmsRule = rule
-                  showSmsRuleSheet = true
-                },
-                onDeleteRule = viewModel::deleteSmsRule,
-                onCreateNewRule = {
-                  editingSmsRule = null
-                  showSmsRuleSheet = true
+                onToggleMonitorSim1 = viewModel::setMonitorSim1,
+                onToggleMonitorSim2 = viewModel::setMonitorSim2,
+                onRequestSimPermission = {
+                  phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                 },
               )
             }
@@ -596,16 +589,11 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                   }
                 },
-                onRequestSmsPermission = {
-                  smsPermissionLauncher.launch(
-                    arrayOf(
-                      Manifest.permission.READ_SMS,
-                      Manifest.permission.RECEIVE_SMS,
-                      Manifest.permission.SEND_SMS,
-                      Manifest.permission.READ_PHONE_STATE,
-                    )
-                  )
+                onRequestSmsPermission = { requestCoreSmsPermissions() },
+                onRequestSimPermission = {
+                  phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                 },
+                onOpenAppInfo = { WhatsAppLauncher.openAppInfoSettings(context) },
                 onToggleAutoReturn = viewModel::setAutoReturnAfterSend,
                 onToggleMonitorSim1 = viewModel::setMonitorSim1,
                 onToggleMonitorSim2 = viewModel::setMonitorSim2,
@@ -626,7 +614,117 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
       defaultCountryCode = uiState.defaultCountryCode,
       preselectedRecipient = preselectedRecipient,
       editingSchedule = editingSchedule,
+      readiness = uiState.readiness,
+      onRequestSimPermission = {
+        phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+      },
       onDismiss = { showScheduleSheet = false },
+      onSaveIncomingSmsForward = {
+          recipientId,
+          recipientName,
+          rawPhone,
+          countryCode,
+          appType,
+          channel,
+          targetEmail,
+          simSlotFilter,
+          senderFilter,
+          keywordFilter,
+          includeSenderHeader,
+          autoTapEnabled,
+        ->
+        val selectedRecipient =
+          recipientId?.let { id -> uiState.recipients.firstOrNull { it.id == id } }
+        val resolvedAppType =
+          if (channel == ForwardChannel.WHATSAPP_BUSINESS) WhatsAppType.WHATSAPP_BUSINESS
+          else appType
+        val isTelegramHandleInput =
+          channel == ForwardChannel.TELEGRAM && rawPhone.trim().startsWith("@")
+        val resolvedTelegramHandle =
+          if (isTelegramHandleInput) rawPhone.trim()
+          else selectedRecipient?.telegramHandle.orEmpty()
+        val resolvedTelegramPhone =
+          when {
+            channel != ForwardChannel.TELEGRAM -> ""
+            isTelegramHandleInput -> ""
+            else -> rawPhone.ifBlank { selectedRecipient?.phoneDigits.orEmpty() }
+          }
+        val resolvedMessengerTarget =
+          if (channel == ForwardChannel.MESSENGER) {
+            rawPhone.trim().ifBlank { selectedRecipient?.messengerTarget.orEmpty() }
+          } else {
+            ""
+          }
+        val primaryPhoneForRule =
+          if (
+            isTelegramHandleInput ||
+              channel == ForwardChannel.EMAIL ||
+              channel == ForwardChannel.MESSENGER
+          ) {
+            selectedRecipient?.phoneDigits.orEmpty()
+          } else {
+            rawPhone
+          }
+        val simLabel = strings.simSlotFilterLabel(simSlotFilter)
+        val displayTarget =
+          recipientName.trim().ifBlank { targetEmail.trim().ifBlank { rawPhone.trim() } }
+        val ruleTitle = "$displayTarget ($simLabel)"
+
+        viewModel.saveSmsForwardRule(
+          existingId = 0L,
+          ruleName = ruleTitle,
+          recipientId = recipientId,
+          groupId = null,
+          groupName = "",
+          targetName = recipientName,
+          rawPhone = primaryPhoneForRule,
+          countryCode = countryCode,
+          appType = resolvedAppType,
+          forwardToWhatsApp =
+            channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS,
+          forwardViaSms = channel == ForwardChannel.SMS,
+          forwardViaImo = channel == ForwardChannel.IMO,
+          forwardViaTelegram = channel == ForwardChannel.TELEGRAM,
+          forwardViaMessenger = channel == ForwardChannel.MESSENGER,
+          forwardViaViber = channel == ForwardChannel.VIBER,
+          forwardViaEmail = channel == ForwardChannel.EMAIL,
+          whatsAppPhone =
+            if (
+              channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS
+            ) {
+              rawPhone
+            } else {
+              ""
+            },
+          smsPhone = if (channel == ForwardChannel.SMS) rawPhone else "",
+          imoPhone = if (channel == ForwardChannel.IMO) rawPhone else "",
+          telegramPhone = resolvedTelegramPhone,
+          messengerTarget = resolvedMessengerTarget,
+          viberPhone = if (channel == ForwardChannel.VIBER) rawPhone else "",
+          targetEmail = if (channel == ForwardChannel.EMAIL) targetEmail else "",
+          telegramHandle = resolvedTelegramHandle,
+          senderFilter = senderFilter,
+          keywordFilter = keywordFilter,
+          simSlotFilter = simSlotFilter,
+          includeSenderHeader = includeSenderHeader,
+          autoTapEnabled = autoTapEnabled,
+        )
+        if (simSlotFilter == SimSlotFilter.SIM_1 || simSlotFilter == SimSlotFilter.ALL) {
+          viewModel.setMonitorSim1(true)
+        }
+        if (simSlotFilter == SimSlotFilter.SIM_2 || simSlotFilter == SimSlotFilter.ALL) {
+          viewModel.setMonitorSim2(true)
+        }
+        showScheduleSheet = false
+        Toast.makeText(context, strings.incomingForwardRuleSavedToast, Toast.LENGTH_SHORT).show()
+        if (!uiState.readiness.hasIncomingSmsPermissions) {
+          requestCoreSmsPermissions()
+        } else if (
+          simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
+        ) {
+          phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        }
+      },
       onSave = {
           existingId,
           recipientId,
@@ -681,14 +779,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
         }
       },
       onRequestDualSimPermission = {
-        smsPermissionLauncher.launch(
-          arrayOf(
-            Manifest.permission.READ_SMS,
-            Manifest.permission.RECEIVE_SMS,
-            Manifest.permission.SEND_SMS,
-            Manifest.permission.READ_PHONE_STATE,
-          )
-        )
+        phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
       },
       onSave = {
           existingId,
@@ -757,18 +848,12 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           existingLastForwardedAt = existingLastForwardedAt,
         )
         showSmsRuleSheet = false
-        if (!uiState.readiness.hasIncomingSmsPermissions ||
-          (simSlotFilter != com.example.data.SimSlotFilter.ALL &&
-            !uiState.readiness.hasPhoneStatePermission)
+        if (!uiState.readiness.hasIncomingSmsPermissions) {
+          requestCoreSmsPermissions()
+        } else if (simSlotFilter != com.example.data.SimSlotFilter.ALL &&
+          !uiState.readiness.hasPhoneStatePermission
         ) {
-          smsPermissionLauncher.launch(
-            arrayOf(
-              Manifest.permission.READ_SMS,
-              Manifest.permission.RECEIVE_SMS,
-              Manifest.permission.SEND_SMS,
-              Manifest.permission.READ_PHONE_STATE,
-            )
-          )
+          phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
         }
       },
     )
@@ -868,7 +953,38 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
         showAccessibilityDisclosure = false
         WhatsAppLauncher.openAccessibilitySettings(context)
       },
+      onOpenAppInfo = {
+        showAccessibilityDisclosure = false
+        WhatsAppLauncher.openAppInfoSettings(context)
+      },
       onDismiss = { showAccessibilityDisclosure = false },
+    )
+  }
+
+  if (showRestrictedPermissionDialog) {
+    AlertDialog(
+      onDismissRequest = { showRestrictedPermissionDialog = false },
+      title = { Text(strings.restrictedSettingsTitle) },
+      text = { Text(strings.restrictedSettingsGuide) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            showRestrictedPermissionDialog = false
+            WhatsAppLauncher.openAppInfoSettings(context)
+          },
+          modifier = Modifier.testTag("restricted_dialog_open_app_info_btn"),
+        ) {
+          Text(strings.openAppInfoBtn)
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { showRestrictedPermissionDialog = false },
+          modifier = Modifier.testTag("restricted_dialog_cancel_btn"),
+        ) {
+          Text(strings.cancel)
+        }
+      },
     )
   }
 

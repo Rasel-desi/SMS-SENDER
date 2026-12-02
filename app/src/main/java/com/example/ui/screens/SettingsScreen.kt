@@ -19,15 +19,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.SimCard
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -35,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -54,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AppLanguage
 import com.example.data.ForwardChannel
 import com.example.ui.MainUiState
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -66,6 +63,8 @@ fun SettingsScreen(
   onRequestExactAlarmSetup: () -> Unit,
   onRequestNotificationPermission: () -> Unit,
   onRequestSmsPermission: () -> Unit,
+  onRequestSimPermission: () -> Unit = onRequestSmsPermission,
+  onOpenAppInfo: () -> Unit = {},
   onToggleAutoReturn: (Boolean) -> Unit,
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
@@ -141,9 +140,50 @@ fun SettingsScreen(
         }
       }
 
+      if (!readiness.hasIncomingSmsPermissions || !readiness.isAccessibilityEnabled) {
+        item {
+          ElevatedCard(
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().testTag("settings_restricted_help_card"),
+          ) {
+            Column(
+              modifier = Modifier.fillMaxWidth().padding(14.dp),
+              verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Settings,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                  text = strings.restrictedSettingsTitle,
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                )
+              }
+              Text(
+                text = strings.restrictedSettingsGuide,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              OutlinedButton(
+                onClick = onOpenAppInfo,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("settings_open_app_info_btn"),
+              ) {
+                Text(strings.openAppInfoBtn)
+              }
+            }
+          }
+        }
+      }
+
       item {
         PermissionCheckCard(
-          icon = Icons.Rounded.Sms,
+          icon = AppIcons.Sms,
           title = strings.smsReceiveTitle,
           description =
             if (readiness.hasIncomingSmsPermissions) strings.smsReceiveGrantedDesc
@@ -163,7 +203,7 @@ fun SettingsScreen(
             readiness.sim2CarrierName.takeIf { it.isNotBlank() }?.let { "${strings.simSlot2}: $it" },
           ).joinToString(" • ")
         PermissionCheckCard(
-          icon = Icons.Rounded.SimCard,
+          icon = AppIcons.SimCard,
           title = strings.simPermissionTitle,
           description =
             if (readiness.hasPhoneStatePermission) {
@@ -175,14 +215,14 @@ fun SettingsScreen(
           isOk = readiness.hasPhoneStatePermission,
           actionLabel =
             if (readiness.hasPhoneStatePermission) null else strings.grantDualSimPermissionBtn,
-          onAction = onRequestSmsPermission,
+          onAction = onRequestSimPermission,
           testTag = "setup_sim_permission_btn",
         )
       }
 
       item {
         PermissionCheckCard(
-          icon = Icons.Rounded.AccessibilityNew,
+          icon = AppIcons.AccessibilityNew,
           title = strings.accessibilityTitle,
           description =
             if (readiness.isAccessibilityEnabled) strings.accessibilityEnabledDesc
@@ -198,7 +238,7 @@ fun SettingsScreen(
 
       item {
         PermissionCheckCard(
-          icon = Icons.Rounded.Alarm,
+          icon = AppIcons.Schedule,
           title = strings.exactAlarmTitle,
           description =
             if (readiness.canScheduleExactAlarms) strings.exactAlarmGrantedDesc
@@ -212,7 +252,7 @@ fun SettingsScreen(
 
       item {
         PermissionCheckCard(
-          icon = Icons.Rounded.NotificationsActive,
+          icon = Icons.Rounded.Notifications,
           title = strings.notificationsTitle,
           description =
             if (readiness.hasNotificationPermission) strings.notificationsGrantedDesc
@@ -236,7 +276,7 @@ fun SettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.PhoneAndroid,
+                imageVector = AppIcons.PhoneAndroid,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
               )
@@ -266,7 +306,7 @@ fun SettingsScreen(
                   ) {
                     Icon(
                       imageVector =
-                        if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                        if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
                       contentDescription = null,
                       tint = badgeColor,
                       modifier = Modifier.size(14.dp),
@@ -341,7 +381,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.Public,
+                  imageVector = AppIcons.Public,
                   contentDescription = null,
                   tint = MaterialTheme.colorScheme.primary,
                   modifier = Modifier.size(18.dp),
@@ -458,7 +498,7 @@ private fun PermissionCheckCard(
         }
       } else {
         Icon(
-          imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+          imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
           contentDescription = null,
           tint = if (isOk) StatusSuccess else StatusError,
         )
@@ -497,7 +537,7 @@ private fun SimMonitoringSettingsCard(
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.SimCard,
+            imageVector = AppIcons.SimCard,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(20.dp),
@@ -561,7 +601,7 @@ private fun SimMonitoringSettingsCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.WarningAmber,
+              imageVector = Icons.Rounded.Warning,
               contentDescription = null,
               tint = StatusWarning,
               modifier = Modifier.size(18.dp),

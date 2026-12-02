@@ -24,12 +24,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.GroupAdd
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
@@ -65,6 +61,7 @@ import com.example.data.ForwardChannel
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.ui.MainUiState
+import com.example.ui.theme.AppIcons
 
 fun filterContacts(
   contacts: List<RecipientEntity>,
@@ -209,7 +206,7 @@ fun AccountsScreen(
                   modifier = Modifier.heightIn(min = 48.dp).testTag("header_add_group_btn"),
                 ) {
                   Icon(
-                    imageVector = Icons.Rounded.GroupAdd,
+                    imageVector = AppIcons.GroupAdd,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                   )
@@ -221,7 +218,7 @@ fun AccountsScreen(
                   modifier = Modifier.heightIn(min = 48.dp).testTag("header_add_contact_btn"),
                 ) {
                   Icon(
-                    imageVector = Icons.Rounded.PersonAdd,
+                    imageVector = AppIcons.PersonAdd,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                   )
@@ -235,7 +232,7 @@ fun AccountsScreen(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("header_create_group_btn"),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.GroupAdd,
+                  imageVector = AppIcons.GroupAdd,
                   contentDescription = null,
                   modifier = Modifier.size(16.dp),
                 )
@@ -312,7 +309,7 @@ fun AccountsScreen(
                     },
                     leadingIcon = {
                       Icon(
-                        imageVector = Icons.Rounded.Group,
+                        imageVector = AppIcons.Group,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                       )
@@ -349,7 +346,7 @@ fun AccountsScreen(
                 ) {
                   Icon(
                     imageVector =
-                      if (isFilteredEmpty) Icons.Rounded.Search else Icons.Rounded.GroupAdd,
+                      if (isFilteredEmpty) Icons.Rounded.Search else AppIcons.GroupAdd,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.secondary,
                     modifier = Modifier.size(32.dp),
@@ -392,7 +389,7 @@ fun AccountsScreen(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("empty_add_account_btn"),
                   ) {
                     Icon(
-                      Icons.Rounded.PersonAdd,
+                      AppIcons.PersonAdd,
                       contentDescription = null,
                       modifier = Modifier.size(18.dp),
                     )
@@ -484,7 +481,7 @@ fun AccountsScreen(
                           horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
                           Icon(
-                            imageVector = Icons.Rounded.Group,
+                            imageVector = AppIcons.Group,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onTertiaryContainer,
                             modifier = Modifier.size(12.dp),
@@ -519,7 +516,7 @@ fun AccountsScreen(
                       Modifier.heightIn(min = 48.dp).testTag("schedule_for_account_${recipient.id}"),
                   ) {
                     Icon(
-                      imageVector = Icons.Rounded.ScheduleSend,
+                      imageVector = AppIcons.ScheduleSend,
                       contentDescription = strings.scheduleForAccount,
                       modifier = Modifier.size(16.dp),
                     )
@@ -543,7 +540,7 @@ fun AccountsScreen(
                       modifier = Modifier.testTag("delete_account_${recipient.id}"),
                     ) {
                       Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
+                        imageVector = Icons.Rounded.Delete,
                         contentDescription = strings.delete,
                         tint = MaterialTheme.colorScheme.error,
                       )
@@ -576,7 +573,7 @@ fun AccountsScreen(
                 ) {
                   Icon(
                     imageVector =
-                      if (isFilteredEmpty) Icons.Rounded.Search else Icons.Rounded.GroupAdd,
+                      if (isFilteredEmpty) Icons.Rounded.Search else AppIcons.GroupAdd,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp),
@@ -614,7 +611,7 @@ fun AccountsScreen(
                     modifier = Modifier.heightIn(min = 48.dp).testTag("empty_create_group_btn"),
                   ) {
                     Icon(
-                      Icons.Rounded.GroupAdd,
+                      AppIcons.GroupAdd,
                       contentDescription = null,
                       modifier = Modifier.size(18.dp),
                     )
@@ -732,7 +729,7 @@ private fun ContactGroupCard(
           contentAlignment = Alignment.Center,
         ) {
           Icon(
-            imageVector = Icons.Rounded.Group,
+            imageVector = AppIcons.Group,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onTertiaryContainer,
           )
@@ -831,7 +828,7 @@ private fun ContactGroupCard(
             modifier = Modifier.testTag("delete_group_btn_${group.id}"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.DeleteOutline,
+              imageVector = Icons.Rounded.Delete,
               contentDescription = strings.delete,
               tint = MaterialTheme.colorScheme.error,
             )

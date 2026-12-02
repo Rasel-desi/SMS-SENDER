@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -45,6 +44,7 @@ import com.example.data.ForwardChannel
 import com.example.data.RecipientEntity
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 
@@ -88,7 +88,7 @@ fun GroupSendSheet(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Group,
+          imageVector = AppIcons.Group,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
         )
@@ -189,37 +189,6 @@ fun GroupSendSheet(
             color = readinessColor,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
           )
-        }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
-          text = strings.quickTemplatesLabel,
-          style = MaterialTheme.typography.labelLarge,
-        )
-        val quickTemplates =
-          listOf(
-            strings.quickTestDefaultMessage,
-            if (strings.tabHome == "হোম") "জরুরি বিজ্ঞপ্তি: অনুগ্রহ করে দ্রুত সাড়া দিন।"
-            else "Urgent update: please check and reply when free.",
-            if (strings.tabHome == "হোম") "আসসালামু আলাইকুম! সবাই কেমন আছেন?"
-            else "Hello everyone! Hope you're doing well.",
-          )
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-          quickTemplates.forEachIndexed { idx, tpl ->
-            FilterChip(
-              selected = messageText == tpl,
-              onClick = {
-                messageText = tpl
-                errorText = null
-              },
-              label = { Text(tpl, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-              modifier = Modifier.testTag("group_send_template_$idx"),
-            )
-          }
         }
       }
 

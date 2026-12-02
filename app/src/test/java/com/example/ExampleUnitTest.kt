@@ -297,67 +297,10 @@ class ExampleUnitTest {
   }
 
   @Test
-  fun smsFilterRulesScreen_parsesTokensFiltersAndMatchesSampleSms() {
+  fun filterTokenParser_parsesAndFormatsDistinctTokens() {
     val tokens = com.example.ui.screens.parseFilterTokens("bKash, Nagad, bkash ,  ")
     assertEquals(listOf("bKash", "Nagad"), tokens)
     assertEquals("bKash, Nagad", com.example.ui.screens.formatFilterTokens(tokens))
-
-    val bankRule =
-      SmsForwardRuleEntity(
-        id = 1,
-        ruleName = "bKash Cash In",
-        targetName = "Accounts",
-        targetPhone = "8801712345678",
-        senderFilter = "bKash, Nagad",
-        keywordFilter = "Cash In, Received",
-        forwardToWhatsApp = true,
-        isEnabled = true,
-      )
-    val openRule =
-      SmsForwardRuleEntity(
-        id = 2,
-        ruleName = "All SMS Backup",
-        targetName = "Backup",
-        targetPhone = "8801812345678",
-        senderFilter = "",
-        keywordFilter = "",
-        forwardViaViber = true,
-        isEnabled = false,
-      )
-
-    val allRules = listOf(bankRule, openRule)
-    assertEquals(
-      1,
-      com.example.ui.screens.filterSmsRules(
-        allRules,
-        "Cash In",
-        com.example.ui.screens.RuleFilterMode.STRICT_ONLY,
-      ).size,
-    )
-    assertEquals(
-      1,
-      com.example.ui.screens.filterSmsRules(
-        allRules,
-        "",
-        com.example.ui.screens.RuleFilterMode.ACTIVE,
-      ).size,
-    )
-
-    val matched =
-      com.example.ui.screens.findMatchingRulesForSample(
-        allRules,
-        "bKash",
-        "You have received Tk 1000 Cash In",
-      )
-    assertEquals(listOf(bankRule), matched)
-
-    val unmatched =
-      com.example.ui.screens.findMatchingRulesForSample(
-        allRules,
-        "UnknownPromo",
-        "You have received Tk 1000 Cash In",
-      )
-    assertTrue(unmatched.isEmpty())
   }
 
   @Test
@@ -558,11 +501,11 @@ class ExampleUnitTest {
     val rules = listOf(sim1Rule, sim2Rule, allSimRule)
     assertEquals(
       listOf(sim1Rule, allSimRule),
-      com.example.ui.screens.findMatchingRulesForSample(rules, "Bank", "Alert", sampleSimSlot = 1),
+      rules.filter { SmsForwarder.matchesRule(it, "Bank", "Alert", simSlotIndex = 1) },
     )
     assertEquals(
       listOf(sim2Rule, allSimRule),
-      com.example.ui.screens.findMatchingRulesForSample(rules, "Bank", "Alert", sampleSimSlot = 2),
+      rules.filter { SmsForwarder.matchesRule(it, "Bank", "Alert", simSlotIndex = 2) },
     )
 
     assertEquals(1, com.example.automation.SimSlotResolver.slotIndexToSimNumber(0))
@@ -856,6 +799,18 @@ class ExampleUnitTest {
       assertTrue(String.format(s.groupSendResultToastFormat, "Team", 4).contains("Team"))
       assertTrue(String.format(s.groupSendResultWithFailedToastFormat, "Team", 3, 1).contains("1"))
       assertTrue(String.format(s.deleteItemConfirmBodyFormat, "Rule A").contains("Rule A"))
+      assertTrue(s.openAppInfoBtn.isNotBlank())
+      assertTrue(s.restrictedSettingsTitle.isNotBlank())
+      assertTrue(s.restrictedSettingsGuide.isNotBlank())
+      assertTrue(s.scheduleActionModeLabel.isNotBlank())
+      assertTrue(s.scheduleModeWriteMessage.isNotBlank())
+      assertTrue(s.scheduleModeForwardSms.isNotBlank())
+      assertTrue(s.forwardIncomingSimTitle.isNotBlank())
+      assertTrue(s.forwardIncomingSim1Desc.isNotBlank())
+      assertTrue(s.forwardIncomingSim2Desc.isNotBlank())
+      assertTrue(s.validationSelectAtLeastOneSim.isNotBlank())
+      assertTrue(s.saveIncomingForwardBtn.isNotBlank())
+      assertTrue(s.incomingForwardRuleSavedToast.isNotBlank())
     }
   }
 }

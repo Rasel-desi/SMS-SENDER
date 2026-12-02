@@ -21,12 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AlternateEmail
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Contacts
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Button
@@ -60,6 +56,7 @@ import com.example.data.ForwardChannel
 import com.example.data.RecipientEntity
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -191,7 +188,7 @@ fun RecipientEditorSheet(
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("pick_contact_button"),
       ) {
         Icon(
-          imageVector = Icons.Rounded.Contacts,
+          imageVector = AppIcons.Contacts,
           contentDescription = strings.pickFromContacts,
           modifier = Modifier.size(18.dp),
         )
@@ -354,7 +351,7 @@ fun RecipientEditorSheet(
           },
           label = { Text(strings.messengerTargetLabel) },
           placeholder = { Text(strings.messengerTargetHint) },
-          leadingIcon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+          leadingIcon = { Icon(AppIcons.Chat, contentDescription = null) },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("recipient_messenger_input"),
         )
@@ -382,7 +379,7 @@ fun RecipientEditorSheet(
         },
         label = { Text(strings.telegramHandleLabel) },
         placeholder = { Text(strings.telegramHandleHint) },
-        leadingIcon = { Icon(Icons.Rounded.AlternateEmail, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("recipient_telegram_input"),
       )
@@ -418,7 +415,7 @@ fun RecipientEditorSheet(
                 },
                 leadingIcon = {
                   Icon(
-                    imageVector = if (isMember) Icons.Rounded.Check else Icons.Rounded.Group,
+                    imageVector = if (isMember) Icons.Rounded.Check else AppIcons.Group,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                   )

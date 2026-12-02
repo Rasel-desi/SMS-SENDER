@@ -21,20 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ScheduleSend
-import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.DateRange
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -69,6 +65,7 @@ import com.example.data.LogStatus
 import com.example.data.MessageLogEntity
 import com.example.data.PhoneUtils
 import com.example.ui.MainUiState
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import java.text.SimpleDateFormat
@@ -156,7 +153,7 @@ fun LogsScreen(
               modifier = Modifier.heightIn(min = 48.dp).testTag("clear_logs_button"),
             ) {
               Icon(
-                imageVector = Icons.Rounded.DeleteSweep,
+                imageVector = Icons.Rounded.Delete,
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
               )
@@ -255,7 +252,7 @@ fun LogsScreen(
               verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Icon(
-                imageVector = if (isFilteredEmpty) Icons.Rounded.Search else Icons.Rounded.History,
+                imageVector = if (isFilteredEmpty) Icons.Rounded.Search else AppIcons.History,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(36.dp),
@@ -392,8 +389,8 @@ private fun MessageLogCard(
       LogStatus.SMS_SENT -> Icons.Rounded.CheckCircle
       LogStatus.OPENED_CHAT,
       LogStatus.CHANNEL_SENT,
-      LogStatus.TRIGGERED -> Icons.AutoMirrored.Rounded.ScheduleSend
-      LogStatus.FAILED -> Icons.Rounded.ErrorOutline
+      LogStatus.TRIGGERED -> AppIcons.ScheduleSend
+      LogStatus.FAILED -> Icons.Rounded.Warning
     }
 
   val targetDisplay =
@@ -486,7 +483,7 @@ private fun MessageLogCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.CalendarToday,
+              imageVector = Icons.Rounded.DateRange,
               contentDescription = strings.deliveryDateLabel,
               tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(14.dp),
@@ -518,7 +515,7 @@ private fun MessageLogCard(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.Schedule,
+              imageVector = AppIcons.Schedule,
               contentDescription = strings.deliveryTimeLabel,
               tint = MaterialTheme.colorScheme.secondary,
               modifier = Modifier.size(14.dp),
@@ -604,7 +601,7 @@ private fun MessageLogCard(
           )
         }
         Icon(
-          imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+          imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onSurfaceVariant,
           modifier = Modifier.size(18.dp),
@@ -624,7 +621,7 @@ private fun MessageLogCard(
           modifier = Modifier.testTag("copy_log_btn_${log.id}"),
         ) {
           Icon(
-            imageVector = Icons.Rounded.ContentCopy,
+            imageVector = AppIcons.ContentCopy,
             contentDescription = strings.copyBtn,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
           )

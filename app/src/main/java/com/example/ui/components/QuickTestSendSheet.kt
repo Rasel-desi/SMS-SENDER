@@ -21,7 +21,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +53,7 @@ import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -137,7 +137,7 @@ fun QuickTestSendSheet(
             verticalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.PersonAdd,
+              imageVector = AppIcons.PersonAdd,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(32.dp),
@@ -158,7 +158,7 @@ fun QuickTestSendSheet(
               },
               modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("quick_test_add_contact_btn"),
             ) {
-              Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+              Icon(AppIcons.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
               Spacer(modifier = Modifier.width(8.dp))
               Text(strings.addAccount)
             }

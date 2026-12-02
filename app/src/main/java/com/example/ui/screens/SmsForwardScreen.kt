@@ -21,27 +21,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ForwardToInbox
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.DeleteOutline
-import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.MarkEmailRead
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.SimCard
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -61,7 +50,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -83,6 +71,7 @@ import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
 import com.example.data.SmsSendStatus
 import com.example.ui.MainUiState
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -112,6 +101,20 @@ fun filterIncomingSms(
   }
 }
 
+fun parseFilterTokens(raw: String): List<String> =
+  raw
+    .split(',', '\n')
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .distinctBy { it.lowercase() }
+
+fun formatFilterTokens(tokens: List<String>): String =
+  tokens
+    .map { it.trim() }
+    .filter { it.isNotEmpty() }
+    .distinctBy { it.lowercase() }
+    .joinToString(", ")
+
 @Composable
 fun SmsForwardScreen(
   uiState: MainUiState,
@@ -126,7 +129,9 @@ fun SmsForwardScreen(
   onEditRule: (SmsForwardRuleEntity) -> Unit,
   onDeleteRule: (SmsForwardRuleEntity) -> Unit,
   onCreateNewRule: () -> Unit,
-  onOpenFilterRulesScreen: () -> Unit = {},
+  onToggleMonitorSim1: (Boolean) -> Unit = {},
+  onToggleMonitorSim2: (Boolean) -> Unit = {},
+  onRequestSimPermission: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -170,6 +175,15 @@ fun SmsForwardScreen(
           missingText = strings.smsPermissionMissing,
           grantLabel = strings.grantSmsPermissionBtn,
           onGrant = onGrantSmsPermission,
+        )
+      }
+
+      item {
+        SimQuickMonitorCard(
+          uiState = uiState,
+          onToggleMonitorSim1 = onToggleMonitorSim1,
+          onToggleMonitorSim2 = onToggleMonitorSim2,
+          onRequestSimPermission = onRequestSimPermission,
         )
       }
 
@@ -241,7 +255,7 @@ fun SmsForwardScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    imageVector = Icons.Rounded.MarkEmailRead,
+                    imageVector = AppIcons.Sms,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp),
@@ -339,7 +353,7 @@ fun SmsForwardScreen(
                 modifier = Modifier.heightIn(min = 48.dp).testTag("clear_sms_inbox_btn"),
               ) {
                 Icon(
-                  imageVector = Icons.Rounded.DeleteSweep,
+                  imageVector = Icons.Rounded.Delete,
                   contentDescription = null,
                   modifier = Modifier.size(18.dp),
                 )
@@ -400,24 +414,6 @@ fun SmsForwardScreen(
           }
         }
       } else {
-        item {
-          FilledTonalButton(
-            onClick = onOpenFilterRulesScreen,
-            modifier =
-              Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .testTag("open_filter_rules_screen_btn"),
-          ) {
-            Icon(
-              imageVector = Icons.Rounded.FilterAlt,
-              contentDescription = strings.openFilterRulesBtn,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(strings.openFilterRulesBtn)
-          }
-        }
-
         if (uiState.smsRules.isEmpty()) {
           item {
             ElevatedCard(
@@ -437,7 +433,7 @@ fun SmsForwardScreen(
                   contentAlignment = Alignment.Center,
                 ) {
                   Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ForwardToInbox,
+                    imageVector = AppIcons.ForwardToInbox,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(32.dp),
@@ -611,10 +607,10 @@ private fun IncomingSmsCard(
       SmsSendStatus.SENT_AUTO -> Icons.Rounded.CheckCircle
       SmsSendStatus.OPENED_WHATSAPP,
       SmsSendStatus.OPENED_APP -> Icons.AutoMirrored.Rounded.Send
-      SmsSendStatus.PENDING -> Icons.Rounded.Schedule
-      SmsSendStatus.FAILED -> Icons.Rounded.ErrorOutline
+      SmsSendStatus.PENDING -> AppIcons.Schedule
+      SmsSendStatus.FAILED -> Icons.Rounded.Warning
       SmsSendStatus.NO_MATCHING_RULE,
-      SmsSendStatus.NOT_SENT -> Icons.Rounded.Sms
+      SmsSendStatus.NOT_SENT -> AppIcons.Sms
     }
 
   ElevatedCard(
@@ -744,7 +740,7 @@ private fun IncomingSmsCard(
             modifier = Modifier.testTag("copy_sms_btn_${sms.id}"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.ContentCopy,
+              imageVector = AppIcons.ContentCopy,
               contentDescription = strings.copyBtn,
               tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -806,7 +802,7 @@ private fun SmsReadinessBanner(
       ) {
         Icon(
           imageVector =
-            if (hasSmsPermission) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+            if (hasSmsPermission) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.onPrimary,
         )
@@ -829,6 +825,152 @@ private fun SmsReadinessBanner(
         ) {
           Text(grantLabel, fontWeight = FontWeight.Bold)
         }
+      }
+    }
+  }
+}
+
+@Composable
+private fun SimQuickMonitorCard(
+  uiState: MainUiState,
+  onToggleMonitorSim1: (Boolean) -> Unit,
+  onToggleMonitorSim2: (Boolean) -> Unit,
+  onRequestSimPermission: () -> Unit,
+) {
+  val strings = uiState.strings
+  val readiness = uiState.readiness
+
+  ElevatedCard(
+    shape = MaterialTheme.shapes.medium,
+    modifier = Modifier.fillMaxWidth().testTag("sms_sim_quick_toggles_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(14.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Row(
+          modifier = Modifier.weight(1f),
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          Icon(
+            imageVector = AppIcons.SimCard,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+          )
+          Text(
+            text = strings.forwardIncomingSimTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+        if (!readiness.hasPhoneStatePermission) {
+          TextButton(
+            onClick = onRequestSimPermission,
+            modifier = Modifier.heightIn(min = 48.dp).testTag("sms_quick_grant_sim_btn"),
+          ) {
+            Text(strings.grantDualSimPermissionBtn, maxLines = 1, overflow = TextOverflow.Ellipsis)
+          }
+        }
+      }
+
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
+        Surface(
+          onClick = { onToggleMonitorSim1(!uiState.monitorSim1) },
+          shape = MaterialTheme.shapes.small,
+          color =
+            if (uiState.monitorSim1) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+          modifier =
+            Modifier.weight(1f).heightIn(min = 48.dp).testTag("sms_quick_monitor_sim1_btn"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+              Text(
+                text = strings.simSlot1,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (readiness.sim1CarrierName.isNotBlank()) {
+                Text(
+                  text = readiness.sim1CarrierName,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Switch(
+              checked = uiState.monitorSim1,
+              onCheckedChange = null,
+            )
+          }
+        }
+
+        Surface(
+          onClick = { onToggleMonitorSim2(!uiState.monitorSim2) },
+          shape = MaterialTheme.shapes.small,
+          color =
+            if (uiState.monitorSim2) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+          modifier =
+            Modifier.weight(1f).heightIn(min = 48.dp).testTag("sms_quick_monitor_sim2_btn"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+              Text(
+                text = strings.simSlot2,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (readiness.sim2CarrierName.isNotBlank()) {
+                Text(
+                  text = readiness.sim2CarrierName,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
+            }
+            Switch(
+              checked = uiState.monitorSim2,
+              onCheckedChange = null,
+            )
+          }
+        }
+      }
+
+      if (!uiState.monitorSim1 && !uiState.monitorSim2) {
+        Text(
+          text = strings.simMonitoringAllPausedHint,
+          style = MaterialTheme.typography.labelSmall,
+          color = StatusWarning,
+        )
       }
     }
   }
@@ -872,7 +1014,7 @@ private fun SmsRuleCard(
             contentAlignment = Alignment.Center,
           ) {
             Icon(
-              imageVector = if (rule.groupId != null) Icons.Rounded.Group else Icons.Rounded.Sms,
+              imageVector = if (rule.groupId != null) AppIcons.Group else AppIcons.Sms,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
             )
@@ -975,7 +1117,7 @@ private fun SmsRuleCard(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.SimCard,
+              imageVector = AppIcons.SimCard,
               contentDescription = null,
               tint =
                 if (rule.simSlotFilter == SimSlotFilter.ALL)
@@ -1020,7 +1162,7 @@ private fun SmsRuleCard(
 
         if (rule.autoTapEnabled && (rule.forwardToWhatsApp || rule.forwardViaTelegram)) {
           Icon(
-            imageVector = Icons.Rounded.Bolt,
+            imageVector = AppIcons.Bolt,
             contentDescription = strings.autoTapTitle,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(16.dp).align(Alignment.CenterVertically),
@@ -1068,7 +1210,7 @@ private fun SmsRuleCard(
             modifier = Modifier.testTag("delete_sms_rule_btn_${rule.id}"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.DeleteOutline,
+              imageVector = Icons.Rounded.Delete,
               contentDescription = strings.delete,
               tint = MaterialTheme.colorScheme.error,
             )

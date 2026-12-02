@@ -24,15 +24,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Schedule
-import androidx.compose.material.icons.rounded.ScheduleSend
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
@@ -65,6 +60,7 @@ import com.example.data.ScheduleStatus
 import com.example.data.ScheduledMessageEntity
 import com.example.ui.MainUiState
 import com.example.ui.ScheduleFilter
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -237,7 +233,7 @@ private fun HeroStatusCard(
           ) {
             Icon(
               imageVector =
-                if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+                if (isReady) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.onPrimary,
             )
@@ -450,7 +446,7 @@ private fun ScheduleItemCard(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.Schedule,
+              imageVector = AppIcons.Schedule,
               contentDescription = null,
               modifier = Modifier.size(14.dp),
               tint = MaterialTheme.colorScheme.onSecondaryContainer,
@@ -474,7 +470,7 @@ private fun ScheduleItemCard(
               horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Repeat,
+                imageVector = AppIcons.Repeat,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
                 tint = MaterialTheme.colorScheme.onTertiaryContainer,
@@ -490,7 +486,7 @@ private fun ScheduleItemCard(
 
         if (schedule.autoTapEnabled) {
           Icon(
-            imageVector = Icons.Rounded.Bolt,
+            imageVector = AppIcons.Bolt,
             contentDescription = strings.autoTapTitle,
             tint = MaterialTheme.colorScheme.primary,
             modifier = Modifier.size(18.dp),
@@ -532,7 +528,7 @@ private fun ScheduleItemCard(
             modifier = Modifier.testTag("delete_schedule_button_${schedule.id}"),
           ) {
             Icon(
-              imageVector = Icons.Rounded.DeleteOutline,
+              imageVector = Icons.Rounded.Delete,
               contentDescription = strings.delete,
               tint = MaterialTheme.colorScheme.error,
             )
@@ -567,7 +563,7 @@ private fun EmptySchedulesCard(
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = Icons.Rounded.ScheduleSend,
+          imageVector = AppIcons.ScheduleSend,
           contentDescription = null,
           tint = MaterialTheme.colorScheme.primary,
           modifier = Modifier.size(32.dp),
@@ -584,7 +580,7 @@ private fun EmptySchedulesCard(
         onClick = onCreateNew,
         modifier = Modifier.heightIn(min = 48.dp).testTag("empty_create_schedule_btn"),
       ) {
-        Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+        Icon(AppIcons.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(ctaLabel)
       }

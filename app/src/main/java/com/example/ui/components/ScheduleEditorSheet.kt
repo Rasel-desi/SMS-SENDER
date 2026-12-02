@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
+import android.provider.ContactsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,13 +22,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccessTime
-import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.Message
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -30,6 +35,7 @@ import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -53,8 +59,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.automation.MessagingChannelLauncher
 import com.example.data.ForwardChannel
@@ -62,8 +70,11 @@ import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.data.RepeatMode
 import com.example.data.ScheduledMessageEntity
+import com.example.data.SimSlotFilter
 import com.example.data.WhatsAppType
+import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -77,7 +88,23 @@ fun ScheduleEditorSheet(
   defaultCountryCode: String,
   preselectedRecipient: RecipientEntity?,
   editingSchedule: ScheduledMessageEntity?,
+  readiness: SystemReadiness = SystemReadiness(),
+  onRequestSimPermission: () -> Unit = {},
   onDismiss: () -> Unit,
+  onSaveIncomingSmsForward: (
+    recipientId: Long?,
+    recipientName: String,
+    rawPhone: String,
+    countryCode: String,
+    appType: WhatsAppType,
+    channel: ForwardChannel,
+    targetEmail: String,
+    simSlotFilter: SimSlotFilter,
+    senderFilter: String,
+    keywordFilter: String,
+    includeSenderHeader: Boolean,
+    autoTapEnabled: Boolean,
+  ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
   onSave: (
     existingId: Long,
     recipientId: Long?,
@@ -93,6 +120,7 @@ fun ScheduleEditorSheet(
     autoTapEnabled: Boolean,
   ) -> Unit,
 ) {
+  val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   var selectedRecipientId by remember(editingSchedule, preselectedRecipient) {
@@ -148,6 +176,12 @@ fun ScheduleEditorSheet(
   var autoTapEnabled by remember(editingSchedule) {
     mutableStateOf(editingSchedule?.autoTapEnabled ?: true)
   }
+  var isIncomingForwardMode by remember(editingSchedule) { mutableStateOf(false) }
+  var forwardSim1 by remember(editingSchedule) { mutableStateOf(true) }
+  var forwardSim2 by remember(editingSchedule) { mutableStateOf(true) }
+  var senderFilter by remember(editingSchedule) { mutableStateOf("") }
+  var keywordFilter by remember(editingSchedule) { mutableStateOf("") }
+  var includeSenderHeader by remember(editingSchedule) { mutableStateOf(true) }
   var errorText by remember { mutableStateOf<String?>(null) }
 
   var showDatePicker by remember { mutableStateOf(false) }
@@ -155,6 +189,41 @@ fun ScheduleEditorSheet(
 
   val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
   val timeFormat = remember { SimpleDateFormat("hh:mm a", Locale.getDefault()) }
+
+  // Zero-permission system contact picker for recipient name & phone
+  val contactPickerLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        context.contentResolver
+          .query(
+            uri,
+            arrayOf(
+              ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+              ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ),
+            null,
+            null,
+            null,
+          )
+          ?.use { cursor ->
+            if (cursor.moveToFirst()) {
+              val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+              val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+              if (nameIdx >= 0) {
+                val pickedName = cursor.getString(nameIdx)
+                if (!pickedName.isNullOrBlank()) recipientName = pickedName
+              }
+              if (numIdx >= 0) {
+                val pickedNum = cursor.getString(numIdx)
+                if (!pickedNum.isNullOrBlank()) phoneInput = pickedNum
+              }
+              selectedRecipientId = null
+              errorText = null
+            }
+          }
+      }
+    }
 
   ModalBottomSheet(
     onDismissRequest = onDismiss,
@@ -243,6 +312,26 @@ fun ScheduleEditorSheet(
         },
         label = { Text(strings.recipientNameLabel) },
         leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+        trailingIcon = {
+          IconButton(
+            onClick = {
+              try {
+                val intent =
+                  Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                contactPickerLauncher.launch(intent)
+              } catch (_: Exception) {
+                Toast.makeText(context, strings.pickFromContacts, Toast.LENGTH_SHORT).show()
+              }
+            },
+            modifier = Modifier.testTag("schedule_pick_contact_btn"),
+          ) {
+            Icon(
+              imageVector = AppIcons.Contacts,
+              contentDescription = strings.pickFromContacts,
+              tint = MaterialTheme.colorScheme.primary,
+            )
+          }
+        },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("schedule_recipient_name_input"),
       )
@@ -349,112 +438,306 @@ fun ScheduleEditorSheet(
         )
       }
 
-      OutlinedTextField(
-        value = messageText,
-        onValueChange = {
-          messageText = it
-          errorText = null
-        },
-        label = { Text(strings.messageContentLabel) },
-        placeholder = { Text(strings.messagePlaceholder) },
-        leadingIcon = { Icon(Icons.Rounded.Message, contentDescription = null) },
-        minLines = 3,
-        maxLines = 5,
-        modifier = Modifier.fillMaxWidth().testTag("schedule_message_input"),
-      )
-
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = strings.quickPresetsLabel, style = MaterialTheme.typography.labelLarge)
-        Row(
-          modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          FilterChip(
-            selected = false,
-            onClick = { scheduledMillis = System.currentTimeMillis() + 60_000L },
-            label = { Text(strings.presetIn1Min) },
-            modifier = Modifier.testTag("preset_1_min"),
+      if (editingSchedule == null) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(
+            text = strings.scheduleActionModeLabel,
+            style = MaterialTheme.typography.labelLarge,
           )
-          FilterChip(
-            selected = false,
-            onClick = { scheduledMillis = System.currentTimeMillis() + 15 * 60_000L },
-            label = { Text(strings.presetIn15Min) },
-          )
-          FilterChip(
-            selected = false,
-            onClick = { scheduledMillis = System.currentTimeMillis() + 60 * 60_000L },
-            label = { Text(strings.presetIn1Hour) },
-          )
-          FilterChip(
-            selected = false,
-            onClick = {
-              val cal =
-                Calendar.getInstance().apply {
-                  add(Calendar.DAY_OF_YEAR, 1)
-                  set(Calendar.HOUR_OF_DAY, 9)
-                  set(Calendar.MINUTE, 0)
-                  set(Calendar.SECOND, 0)
-                  set(Calendar.MILLISECOND, 0)
-                }
-              scheduledMillis = cal.timeInMillis
-            },
-            label = { Text(strings.presetTomorrow9Am) },
-          )
-        }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = strings.scheduleDateTimeLabel, style = MaterialTheme.typography.labelLarge)
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-          OutlinedButton(
-            onClick = { showDatePicker = true },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pick_date_button"),
-          ) {
-            Icon(
-              Icons.Rounded.CalendarMonth,
-              contentDescription = strings.pickDate,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(dateFormat.format(Date(scheduledMillis)))
-          }
-          OutlinedButton(
-            onClick = { showTimePicker = true },
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pick_time_button"),
-          ) {
-            Icon(
-              Icons.Rounded.AccessTime,
-              contentDescription = strings.pickTime,
-              modifier = Modifier.size(18.dp),
-            )
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(timeFormat.format(Date(scheduledMillis)))
-          }
-        }
-      }
-
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = strings.repeatLabel, style = MaterialTheme.typography.labelLarge)
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-          RepeatMode.entries.forEachIndexed { index, mode ->
+          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             SegmentedButton(
-              selected = repeatMode == mode,
-              onClick = { repeatMode = mode },
-              shape =
-                SegmentedButtonDefaults.itemShape(
-                  index = index,
-                  count = RepeatMode.entries.size,
-                ),
+              selected = !isIncomingForwardMode,
+              onClick = {
+                isIncomingForwardMode = false
+                errorText = null
+              },
+              shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+              modifier = Modifier.testTag("schedule_mode_write_message"),
             ) {
               Text(
-                text = strings.repeatLabel(mode),
-                style = MaterialTheme.typography.labelMedium,
+                text = strings.scheduleModeWriteMessage,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
               )
             }
+            SegmentedButton(
+              selected = isIncomingForwardMode,
+              onClick = {
+                isIncomingForwardMode = true
+                errorText = null
+              },
+              shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+              modifier = Modifier.testTag("schedule_mode_forward_sms"),
+            ) {
+              Text(
+                text = strings.scheduleModeForwardSms,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+        }
+      }
+
+      if (!isIncomingForwardMode) {
+        OutlinedTextField(
+          value = messageText,
+          onValueChange = {
+            messageText = it
+            errorText = null
+          },
+          label = { Text(strings.messageContentLabel) },
+          placeholder = { Text(strings.messagePlaceholder) },
+          leadingIcon = { Icon(AppIcons.Chat, contentDescription = null) },
+          minLines = 3,
+          maxLines = 5,
+          modifier = Modifier.fillMaxWidth().testTag("schedule_message_input"),
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(text = strings.quickPresetsLabel, style = MaterialTheme.typography.labelLarge)
+          Row(
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            FilterChip(
+              selected = false,
+              onClick = { scheduledMillis = System.currentTimeMillis() + 60_000L },
+              label = { Text(strings.presetIn1Min) },
+              modifier = Modifier.testTag("preset_1_min"),
+            )
+            FilterChip(
+              selected = false,
+              onClick = { scheduledMillis = System.currentTimeMillis() + 15 * 60_000L },
+              label = { Text(strings.presetIn15Min) },
+            )
+            FilterChip(
+              selected = false,
+              onClick = { scheduledMillis = System.currentTimeMillis() + 60 * 60_000L },
+              label = { Text(strings.presetIn1Hour) },
+            )
+            FilterChip(
+              selected = false,
+              onClick = {
+                val cal =
+                  Calendar.getInstance().apply {
+                    add(Calendar.DAY_OF_YEAR, 1)
+                    set(Calendar.HOUR_OF_DAY, 9)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                  }
+                scheduledMillis = cal.timeInMillis
+              },
+              label = { Text(strings.presetTomorrow9Am) },
+            )
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(text = strings.scheduleDateTimeLabel, style = MaterialTheme.typography.labelLarge)
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            OutlinedButton(
+              onClick = { showDatePicker = true },
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pick_date_button"),
+            ) {
+              Icon(
+                Icons.Rounded.DateRange,
+                contentDescription = strings.pickDate,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(dateFormat.format(Date(scheduledMillis)))
+            }
+            OutlinedButton(
+              onClick = { showTimePicker = true },
+              modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("pick_time_button"),
+            ) {
+              Icon(
+                AppIcons.Schedule,
+                contentDescription = strings.pickTime,
+                modifier = Modifier.size(18.dp),
+              )
+              Spacer(modifier = Modifier.size(6.dp))
+              Text(timeFormat.format(Date(scheduledMillis)))
+            }
+          }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Text(text = strings.repeatLabel, style = MaterialTheme.typography.labelLarge)
+          SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            RepeatMode.entries.forEachIndexed { index, mode ->
+              SegmentedButton(
+                selected = repeatMode == mode,
+                onClick = { repeatMode = mode },
+                shape =
+                  SegmentedButtonDefaults.itemShape(
+                    index = index,
+                    count = RepeatMode.entries.size,
+                  ),
+              ) {
+                Text(
+                  text = strings.repeatLabel(mode),
+                  style = MaterialTheme.typography.labelMedium,
+                  maxLines = 1,
+                )
+              }
+            }
+          }
+        }
+      } else {
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+              Icon(
+                imageVector = AppIcons.SimCard,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp),
+              )
+              Text(
+                text = strings.forwardIncomingSimTitle,
+                style = MaterialTheme.typography.labelLarge,
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                  text =
+                    if (readiness.sim1CarrierName.isNotBlank())
+                      "${strings.simSlot1} (${readiness.sim1CarrierName})"
+                    else strings.simSlot1,
+                  style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                  text = strings.forwardIncomingSim1Desc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = forwardSim1,
+                onCheckedChange = {
+                  forwardSim1 = it
+                  errorText = null
+                },
+                modifier = Modifier.testTag("schedule_forward_sim1_switch"),
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                  text =
+                    if (readiness.sim2CarrierName.isNotBlank())
+                      "${strings.simSlot2} (${readiness.sim2CarrierName})"
+                    else strings.simSlot2,
+                  style = MaterialTheme.typography.titleSmall,
+                )
+                Text(
+                  text = strings.forwardIncomingSim2Desc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = forwardSim2,
+                onCheckedChange = {
+                  forwardSim2 = it
+                  errorText = null
+                },
+                modifier = Modifier.testTag("schedule_forward_sim2_switch"),
+              )
+            }
+
+            if ((forwardSim1 != forwardSim2) && !readiness.hasPhoneStatePermission) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text = strings.dualSimPermissionHint,
+                  style = MaterialTheme.typography.labelSmall,
+                  color = MaterialTheme.colorScheme.primary,
+                  modifier = Modifier.weight(1f).padding(end = 8.dp),
+                )
+                TextButton(
+                  onClick = onRequestSimPermission,
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("schedule_grant_sim_btn"),
+                ) {
+                  Text(strings.grantDualSimPermissionBtn)
+                }
+              }
+            }
+          }
+        }
+
+        OutlinedTextField(
+          value = senderFilter,
+          onValueChange = { senderFilter = it },
+          label = { Text(strings.senderFilterLabel) },
+          placeholder = { Text(strings.senderFilterHint) },
+          leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("schedule_forward_sender_filter_input"),
+        )
+
+        OutlinedTextField(
+          value = keywordFilter,
+          onValueChange = { keywordFilter = it },
+          label = { Text(strings.keywordFilterLabel) },
+          placeholder = { Text(strings.keywordFilterHint) },
+          leadingIcon = { Icon(AppIcons.Sms, contentDescription = null) },
+          singleLine = true,
+          modifier = Modifier.fillMaxWidth().testTag("schedule_forward_keyword_filter_input"),
+        )
+
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(text = strings.includeSenderHeaderTitle, style = MaterialTheme.typography.titleSmall)
+              Text(
+                text = strings.includeSenderHeaderDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = includeSenderHeader,
+              onCheckedChange = { includeSenderHeader = it },
+              modifier = Modifier.testTag("schedule_forward_header_switch"),
+            )
           }
         }
       }
@@ -533,8 +816,33 @@ fun ScheduleEditorSheet(
                 !hasTelegramHandle -> {
                 errorText = strings.validationMissingNameOrPhone
               }
-              messageText.isBlank() -> {
+              !isIncomingForwardMode && messageText.isBlank() -> {
                 errorText = strings.validationMissingMessage
+              }
+              isIncomingForwardMode && !forwardSim1 && !forwardSim2 -> {
+                errorText = strings.validationSelectAtLeastOneSim
+              }
+              isIncomingForwardMode -> {
+                val resolvedSimFilter =
+                  when {
+                    forwardSim1 && forwardSim2 -> SimSlotFilter.ALL
+                    forwardSim1 -> SimSlotFilter.SIM_1
+                    else -> SimSlotFilter.SIM_2
+                  }
+                onSaveIncomingSmsForward(
+                  selectedRecipientId,
+                  recipientName,
+                  phoneInput,
+                  countryCode.ifBlank { "880" },
+                  appType,
+                  channel,
+                  targetEmail,
+                  resolvedSimFilter,
+                  senderFilter,
+                  keywordFilter,
+                  includeSenderHeader,
+                  autoTapEnabled,
+                )
               }
               else -> {
                 onSave(
@@ -556,7 +864,10 @@ fun ScheduleEditorSheet(
           },
           modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("save_schedule_button"),
         ) {
-          Text(strings.saveSchedule)
+          Text(
+            if (isIncomingForwardMode) strings.saveIncomingForwardBtn
+            else strings.saveSchedule
+          )
         }
       }
     }

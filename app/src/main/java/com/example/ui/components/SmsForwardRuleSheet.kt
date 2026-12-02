@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
+import android.provider.ContactsContract
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -17,26 +23,19 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AlternateEmail
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
-import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.Forum
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Label
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material.icons.rounded.PersonSearch
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.SimCard
-import androidx.compose.material.icons.rounded.Sms
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -57,6 +56,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -72,6 +72,7 @@ import com.example.ui.SystemReadiness
 import com.example.ui.screens.formatFilterTokens
 import com.example.ui.screens.parseFilterTokens
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -120,6 +121,7 @@ fun SmsForwardRuleSheet(
     existingLastForwardedAt: Long?,
   ) -> Unit,
 ) {
+  val context = LocalContext.current
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
   val initialFallbackPhone =
@@ -246,6 +248,67 @@ fun SmsForwardRuleSheet(
       initialFallbackPhone,
     ).firstOrNull { it.filter { c -> c.isDigit() }.length >= 6 }.orEmpty()
 
+  val contactPickerLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+      if (result.resultCode == Activity.RESULT_OK) {
+        val uri = result.data?.data ?: return@rememberLauncherForActivityResult
+        context.contentResolver
+          .query(
+            uri,
+            arrayOf(
+              ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+              ContactsContract.CommonDataKinds.Phone.NUMBER,
+            ),
+            null,
+            null,
+            null,
+          )
+          ?.use { cursor ->
+            if (cursor.moveToFirst()) {
+              val nameIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+              val numIdx = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+              if (nameIdx >= 0) {
+                val pickedName = cursor.getString(nameIdx)
+                if (!pickedName.isNullOrBlank()) {
+                  targetName = pickedName
+                  if (ruleName.isBlank() || ruleName == lastAutoFilledRuleName) {
+                    ruleName = pickedName
+                    lastAutoFilledRuleName = pickedName
+                  }
+                }
+              }
+              if (numIdx >= 0) {
+                val pickedNum = cursor.getString(numIdx)
+                if (!pickedNum.isNullOrBlank()) {
+                  val previous = primaryPhoneInput
+                  primaryPhoneInput = pickedNum
+                  if (whatsAppPhoneInput.isBlank() || whatsAppPhoneInput == previous) {
+                    whatsAppPhoneInput = pickedNum
+                  }
+                  if (smsPhoneInput.isBlank() || smsPhoneInput == previous) {
+                    smsPhoneInput = pickedNum
+                  }
+                  if (imoPhoneInput.isBlank() || imoPhoneInput == previous) {
+                    imoPhoneInput = pickedNum
+                  }
+                  if (telegramPhoneInput.isBlank() || telegramPhoneInput == previous) {
+                    telegramPhoneInput = pickedNum
+                  }
+                  if (viberPhoneInput.isBlank() || viberPhoneInput == previous) {
+                    viberPhoneInput = pickedNum
+                  }
+                  if (messengerTargetInput.isBlank() || messengerTargetInput == previous) {
+                    messengerTargetInput = pickedNum
+                  }
+                }
+              }
+              selectedRecipientId = null
+              errorText = null
+            }
+          }
+      }
+    }
+
   ModalBottomSheet(
     onDismissRequest = onDismiss,
     sheetState = sheetState,
@@ -328,7 +391,7 @@ fun SmsForwardRuleSheet(
                 },
                 leadingIcon = {
                   Icon(
-                    imageVector = if (isSelected) Icons.Rounded.Check else Icons.Rounded.Group,
+                    imageVector = if (isSelected) Icons.Rounded.Check else AppIcons.Group,
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                   )
@@ -428,7 +491,7 @@ fun SmsForwardRuleSheet(
         onValueChange = { ruleName = it },
         label = { Text(strings.ruleNameLabel) },
         placeholder = { Text(strings.ruleNameHint) },
-        leadingIcon = { Icon(Icons.Rounded.Label, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("sms_rule_name_input"),
       )
@@ -442,6 +505,26 @@ fun SmsForwardRuleSheet(
           },
           label = { Text(strings.recipientNameLabel) },
           leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+          trailingIcon = {
+            IconButton(
+              onClick = {
+                try {
+                  val intent =
+                    Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                  contactPickerLauncher.launch(intent)
+                } catch (_: Exception) {
+                  Toast.makeText(context, strings.pickFromContacts, Toast.LENGTH_SHORT).show()
+                }
+              },
+              modifier = Modifier.testTag("sms_rule_pick_contact_btn"),
+            ) {
+              Icon(
+                imageVector = AppIcons.Contacts,
+                contentDescription = strings.pickFromContacts,
+                tint = MaterialTheme.colorScheme.primary,
+              )
+            }
+          },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_target_name_input"),
         )
@@ -508,7 +591,7 @@ fun SmsForwardRuleSheet(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
           ) {
             Icon(
-              imageVector = Icons.Rounded.SimCard,
+              imageVector = AppIcons.SimCard,
               contentDescription = null,
               tint = MaterialTheme.colorScheme.primary,
               modifier = Modifier.size(18.dp),
@@ -747,7 +830,7 @@ fun SmsForwardRuleSheet(
           },
           label = { Text(strings.smsPhoneLabel) },
           placeholder = { Text(strings.phoneHint) },
-          leadingIcon = { Icon(Icons.Rounded.Sms, contentDescription = null) },
+          leadingIcon = { Icon(AppIcons.Sms, contentDescription = null) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_sms_phone_input"),
@@ -763,7 +846,7 @@ fun SmsForwardRuleSheet(
           },
           label = { Text(strings.imoPhoneLabel) },
           placeholder = { Text(strings.phoneHint) },
-          leadingIcon = { Icon(Icons.Rounded.Chat, contentDescription = null) },
+          leadingIcon = { Icon(AppIcons.Chat, contentDescription = null) },
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_imo_phone_input"),
@@ -801,7 +884,7 @@ fun SmsForwardRuleSheet(
               },
               label = { Text(strings.telegramHandleLabel) },
               placeholder = { Text(strings.telegramHandleHint) },
-              leadingIcon = { Icon(Icons.Rounded.AlternateEmail, contentDescription = null) },
+              leadingIcon = { Icon(Icons.Rounded.Email, contentDescription = null) },
               singleLine = true,
               modifier = Modifier.fillMaxWidth().testTag("sms_rule_telegram_handle_input"),
             )
@@ -818,7 +901,7 @@ fun SmsForwardRuleSheet(
           },
           label = { Text(strings.messengerTargetLabel) },
           placeholder = { Text(strings.messengerTargetHint) },
-          leadingIcon = { Icon(Icons.Rounded.Forum, contentDescription = null) },
+          leadingIcon = { Icon(AppIcons.Chat, contentDescription = null) },
           singleLine = true,
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_messenger_phone_input"),
         )
@@ -859,7 +942,7 @@ fun SmsForwardRuleSheet(
       FilterTokenBuilderSection(
         title = strings.senderFilterLabel,
         placeholder = strings.addSenderTokenHint,
-        leadingIcon = Icons.Rounded.PersonSearch,
+        leadingIcon = Icons.Rounded.Search,
         tokens = senderTokens,
         pendingInput = pendingSenderInput,
         suggestions = listOf("bKash", "Nagad", "Rocket", "Bank"),
@@ -880,7 +963,7 @@ fun SmsForwardRuleSheet(
       FilterTokenBuilderSection(
         title = strings.keywordFilterLabel,
         placeholder = strings.addKeywordTokenHint,
-        leadingIcon = Icons.Rounded.Key,
+        leadingIcon = Icons.Rounded.Edit,
         tokens = keywordTokens,
         pendingInput = pendingKeywordInput,
         suggestions = listOf("OTP", "Cash In", "Received", "Alert"),

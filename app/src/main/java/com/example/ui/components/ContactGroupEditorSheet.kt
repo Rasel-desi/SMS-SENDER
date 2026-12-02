@@ -16,8 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.Group
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -49,6 +48,7 @@ import com.example.data.ContactGroupEntity
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,7 +113,7 @@ fun ContactGroupEditorSheet(
         },
         label = { Text(strings.groupNameLabel) },
         placeholder = { Text(strings.groupNameHint) },
-        leadingIcon = { Icon(Icons.Rounded.Group, contentDescription = null) },
+        leadingIcon = { Icon(AppIcons.Group, contentDescription = null) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("group_name_input"),
       )
@@ -122,7 +122,7 @@ fun ContactGroupEditorSheet(
         value = description,
         onValueChange = { description = it },
         label = { Text(strings.groupDescriptionLabel) },
-        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("group_description_input"),
       )
@@ -292,7 +292,7 @@ fun ContactGroupEditorSheet(
           },
           modifier = Modifier.weight(1.5f).heightIn(min = 48.dp).testTag("save_group_btn"),
         ) {
-          Icon(Icons.Rounded.Group, contentDescription = null, modifier = Modifier.size(18.dp))
+          Icon(AppIcons.Group, contentDescription = null, modifier = Modifier.size(18.dp))
           Spacer(modifier = Modifier.width(8.dp))
           Text(strings.saveGroupBtn)
         }

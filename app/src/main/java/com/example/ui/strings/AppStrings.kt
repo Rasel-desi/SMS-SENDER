@@ -305,6 +305,18 @@ sealed class AppStrings {
   abstract val groupSendResultToastFormat: String
   abstract val groupSendResultWithFailedToastFormat: String
   abstract val quickTemplatesLabel: String
+  abstract val openAppInfoBtn: String
+  abstract val restrictedSettingsTitle: String
+  abstract val restrictedSettingsGuide: String
+  abstract val scheduleActionModeLabel: String
+  abstract val scheduleModeWriteMessage: String
+  abstract val scheduleModeForwardSms: String
+  abstract val forwardIncomingSimTitle: String
+  abstract val forwardIncomingSim1Desc: String
+  abstract val forwardIncomingSim2Desc: String
+  abstract val validationSelectAtLeastOneSim: String
+  abstract val saveIncomingForwardBtn: String
+  abstract val incomingForwardRuleSavedToast: String
 
   fun repeatLabel(mode: RepeatMode): String =
     when (mode) {
@@ -708,6 +720,19 @@ sealed class AppStrings {
     override val groupSendResultToastFormat = "গ্রুপ '%s': %d জনকে পাঠানো শুরু হয়েছে"
     override val groupSendResultWithFailedToastFormat = "গ্রুপ '%s': %d সফল, %d ব্যর্থ"
     override val quickTemplatesLabel = "দ্রুত টেমপ্লেট"
+    override val openAppInfoBtn = "অ্যাপ ইনফো খুলুন"
+    override val restrictedSettingsTitle = "পারমিশন বা অ্যাক্সেসিবিলিটি চালু হচ্ছে না?"
+    override val restrictedSettingsGuide =
+      "অ্যান্ড্রয়েড ১৩+ ফোনে সরাসরি APK ইনস্টল করলে সিকিউরিটির কারণে SMS ও Accessibility বন্ধ থাকতে পারে। সমাধান: 'অ্যাপ ইনফো খুলুন' > উপরে ডানদিকে (⋮) মেনু > 'Allow restricted settings' চাপুন, এরপর Permissions ও Accessibility চালু করুন।"
+    override val scheduleActionModeLabel = "অটোমেশন ধরন"
+    override val scheduleModeWriteMessage = "মেসেজ লিখুন"
+    override val scheduleModeForwardSms = "ইনকামিং SMS ফরওয়ার্ড"
+    override val forwardIncomingSimTitle = "কোন সিমের ইনকামিং SMS ফরওয়ার্ড হবে"
+    override val forwardIncomingSim1Desc = "সিম ১-এ আসা SMS স্বয়ংক্রিয়ভাবে প্রাপকের কাছে যাবে"
+    override val forwardIncomingSim2Desc = "সিম ২-এ আসা SMS স্বয়ংক্রিয়ভাবে প্রাপকের কাছে যাবে"
+    override val validationSelectAtLeastOneSim = "অনুগ্রহ করে অন্তত সিম ১ অথবা সিম ২ নির্বাচন করুন"
+    override val saveIncomingForwardBtn = "SMS ফরওয়ার্ড সেভ করুন"
+    override val incomingForwardRuleSavedToast = "সিম ইনকামিং SMS ফরওয়ার্ড সেট করা হয়েছে"
   }
 
   object English : AppStrings() {
@@ -1019,6 +1044,19 @@ sealed class AppStrings {
     override val groupSendResultToastFormat = "Group '%s': dispatched to %d member(s)"
     override val groupSendResultWithFailedToastFormat = "Group '%s': %d sent, %d skipped/failed"
     override val quickTemplatesLabel = "Quick Templates"
+    override val openAppInfoBtn = "Open App Info"
+    override val restrictedSettingsTitle = "SMS or Accessibility blocked?"
+    override val restrictedSettingsGuide =
+      "On Android 13+ phones, sideloaded APKs lock SMS & Accessibility under Restricted Settings. Fix: tap 'Open App Info' > top-right (⋮) menu > 'Allow restricted settings', then enable SMS & Accessibility."
+    override val scheduleActionModeLabel = "Automation Mode"
+    override val scheduleModeWriteMessage = "Write Message"
+    override val scheduleModeForwardSms = "Incoming SMS Forward"
+    override val forwardIncomingSimTitle = "Forward Incoming SMS by SIM"
+    override val forwardIncomingSim1Desc = "Automatically forward SMS received on SIM 1"
+    override val forwardIncomingSim2Desc = "Automatically forward SMS received on SIM 2"
+    override val validationSelectAtLeastOneSim = "Please select at least SIM 1 or SIM 2"
+    override val saveIncomingForwardBtn = "Save SMS Forward"
+    override val incomingForwardRuleSavedToast = "Incoming SMS forward rule saved"
   }
 
   companion object {

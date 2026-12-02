@@ -73,12 +73,40 @@ object WhatsAppLauncher {
 
   fun openAccessibilitySettings(context: Context) {
     try {
+      val component = "${context.packageName}/${WhatsAppAutoSendService::class.java.name}"
       val intent =
         Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          putExtra(":settings:fragment_args_key", component)
         }
       context.startActivity(intent)
-    } catch (_: Exception) {}
+    } catch (_: Exception) {
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+          }
+        )
+      } catch (_: Exception) {}
+    }
+  }
+
+  fun openAppInfoSettings(context: Context) {
+    try {
+      val intent =
+        Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package", context.packageName, null),
+          )
+          .apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+      context.startActivity(intent)
+    } catch (_: Exception) {
+      try {
+        context.startActivity(
+          Intent(Settings.ACTION_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
+        )
+      } catch (_: Exception) {}
+    }
   }
 
   fun launchChat(context: Context, intent: Intent): Boolean {

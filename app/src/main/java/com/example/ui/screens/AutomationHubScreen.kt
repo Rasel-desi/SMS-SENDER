@@ -37,7 +37,6 @@ fun AutomationHubScreen(
   onEditRule: (SmsForwardRuleEntity) -> Unit,
   onDeleteRule: (SmsForwardRuleEntity) -> Unit,
   onCreateNewRule: () -> Unit,
-  onOpenFilterRulesScreen: () -> Unit = {},
   onSelectScheduleFilter: (ScheduleFilter) -> Unit,
   onOpenSettings: () -> Unit,
   onToggleSchedule: (ScheduledMessageEntity, Boolean) -> Unit,
@@ -45,6 +44,9 @@ fun AutomationHubScreen(
   onEditSchedule: (ScheduledMessageEntity) -> Unit,
   onDeleteSchedule: (ScheduledMessageEntity) -> Unit,
   onCreateNewSchedule: () -> Unit,
+  onToggleMonitorSim1: (Boolean) -> Unit = {},
+  onToggleMonitorSim2: (Boolean) -> Unit = {},
+  onRequestSimPermission: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -95,7 +97,9 @@ fun AutomationHubScreen(
         onEditRule = onEditRule,
         onDeleteRule = onDeleteRule,
         onCreateNewRule = onCreateNewRule,
-        onOpenFilterRulesScreen = onOpenFilterRulesScreen,
+        onToggleMonitorSim1 = onToggleMonitorSim1,
+        onToggleMonitorSim2 = onToggleMonitorSim2,
+        onRequestSimPermission = onRequestSimPermission,
         modifier = Modifier.weight(1f),
       )
     } else {

@@ -18,20 +18,11 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ForwardToInbox
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AccessibilityNew
-import androidx.compose.material.icons.rounded.AddCircleOutline
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.FilterAlt
-import androidx.compose.material.icons.rounded.Group
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.MarkEmailRead
-import androidx.compose.material.icons.rounded.PersonAdd
-import androidx.compose.material.icons.rounded.ScheduleSend
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Sms
-import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ElevatedCard
@@ -58,6 +49,7 @@ import com.example.data.PhoneUtils
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SmsSendStatus
 import com.example.ui.MainUiState
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -70,7 +62,7 @@ fun DashboardScreen(
   uiState: MainUiState,
   onNavigateSchedules: () -> Unit,
   onNavigateSms: () -> Unit,
-  onNavigateFilterRules: () -> Unit,
+  onNavigateSmsRules: () -> Unit,
   onNavigateLogs: () -> Unit,
   onNavigateContacts: () -> Unit,
   onNavigateSettings: () -> Unit,
@@ -107,7 +99,7 @@ fun DashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             DashboardMetricCard(
-              icon = Icons.Rounded.Sms,
+              icon = AppIcons.Sms,
               value = uiState.incomingSmsList.size.toString(),
               label = strings.incomingSmsCountLabel,
               accent = MaterialTheme.colorScheme.primary,
@@ -116,11 +108,11 @@ fun DashboardScreen(
               modifier = Modifier.weight(1f),
             )
             DashboardMetricCard(
-              icon = Icons.Rounded.FilterAlt,
+              icon = AppIcons.ScheduleSend,
               value = uiState.activeRuleCount.toString(),
               label = strings.activeRulesLabel,
               accent = MaterialTheme.colorScheme.secondary,
-              onClick = onNavigateFilterRules,
+              onClick = onNavigateSmsRules,
               testTag = "dash_metric_rules",
               modifier = Modifier.weight(1f),
             )
@@ -131,7 +123,7 @@ fun DashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
             DashboardMetricCard(
-              icon = Icons.Rounded.History,
+              icon = AppIcons.History,
               value = uiState.logs.size.toString(),
               label = strings.totalLogsLabel,
               accent = StatusSuccess,
@@ -140,7 +132,7 @@ fun DashboardScreen(
               modifier = Modifier.weight(1f),
             )
             DashboardMetricCard(
-              icon = Icons.Rounded.Group,
+              icon = AppIcons.Group,
               value = uiState.recipients.size.toString(),
               label = strings.tabContacts,
               accent = MaterialTheme.colorScheme.tertiary,
@@ -163,71 +155,24 @@ fun DashboardScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
             QuickActionTile(
-              icon = Icons.Rounded.AddCircleOutline,
+              icon = Icons.Rounded.Add,
               label = strings.newScheduleShort,
               onClick = onNewSchedule,
               testTag = "dash_action_new_schedule",
               modifier = Modifier.weight(1f),
             )
             QuickActionTile(
-              icon = Icons.AutoMirrored.Rounded.ForwardToInbox,
+              icon = AppIcons.ForwardToInbox,
               label = strings.newSmsRuleShort,
               onClick = onNewSmsRule,
               testTag = "dash_action_new_sms_rule",
               modifier = Modifier.weight(1f),
             )
             QuickActionTile(
-              icon = Icons.Rounded.PersonAdd,
+              icon = AppIcons.PersonAdd,
               label = strings.addAccountShort,
               onClick = onAddAccount,
               testTag = "dash_action_add_account",
-              modifier = Modifier.weight(1f),
-            )
-          }
-        }
-      }
-
-      item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-          Text(
-            text = strings.quickNavigationTitle,
-            style = MaterialTheme.typography.titleMedium,
-          )
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickActionTile(
-              icon = Icons.Rounded.FilterAlt,
-              label = strings.filterRulesShort,
-              onClick = onNavigateFilterRules,
-              testTag = "dash_nav_filter_rules",
-              modifier = Modifier.weight(1f),
-            )
-            QuickActionTile(
-              icon = Icons.Rounded.MarkEmailRead,
-              label = strings.tabLogs,
-              onClick = onNavigateLogs,
-              testTag = "dash_nav_logs",
-              modifier = Modifier.weight(1f),
-            )
-          }
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-          ) {
-            QuickActionTile(
-              icon = Icons.Rounded.Group,
-              label = strings.tabContacts,
-              onClick = onNavigateContacts,
-              testTag = "dash_nav_contacts",
-              modifier = Modifier.weight(1f),
-            )
-            QuickActionTile(
-              icon = Icons.Rounded.Settings,
-              label = strings.tabSettings,
-              onClick = onNavigateSettings,
-              testTag = "dash_nav_settings",
               modifier = Modifier.weight(1f),
             )
           }
@@ -252,7 +197,7 @@ fun DashboardScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.Sms,
+                imageVector = AppIcons.Sms,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
               )
@@ -301,7 +246,7 @@ fun DashboardScreen(
               horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
               Icon(
-                imageVector = Icons.Rounded.ScheduleSend,
+                imageVector = AppIcons.ScheduleSend,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
               )
@@ -397,13 +342,13 @@ private fun DashboardHeroBanner(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
         ReadinessMiniPill(
-          icon = Icons.Rounded.AccessibilityNew,
+          icon = AppIcons.AccessibilityNew,
           label = "Auto-Send",
           isOk = readiness.isAccessibilityEnabled,
           modifier = Modifier.weight(1f),
         )
         ReadinessMiniPill(
-          icon = Icons.Rounded.Sms,
+          icon = AppIcons.Sms,
           label = "SMS",
           isOk = readiness.hasIncomingSmsPermissions,
           modifier = Modifier.weight(1f),
@@ -437,7 +382,7 @@ private fun ReadinessMiniPill(
       horizontalArrangement = Arrangement.spacedBy(5.dp),
     ) {
       Icon(
-        imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+        imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onPrimary,
         modifier = Modifier.size(14.dp),
