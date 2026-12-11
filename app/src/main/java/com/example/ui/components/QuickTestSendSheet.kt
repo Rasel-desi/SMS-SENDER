@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ForwardChannel
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
+import com.example.data.WebUrlUtils
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
@@ -97,7 +98,8 @@ fun QuickTestSendSheet(
             r.phoneDigits.contains(q, ignoreCase = true) ||
             r.email.contains(q, ignoreCase = true) ||
             r.telegramHandle.contains(q, ignoreCase = true) ||
-            r.messengerTarget.contains(q, ignoreCase = true)
+            r.messengerTarget.contains(q, ignoreCase = true) ||
+            r.webhookUrl.contains(q, ignoreCase = true)
         }
       }
     }
@@ -195,9 +197,11 @@ fun QuickTestSendSheet(
             val rawDest = recipient.destinationForPlatform(recipient.preferredPlatform)
             val secondaryDest =
               when {
+                rawDest.isNotBlank() && recipient.preferredPlatform == ForwardChannel.WEBHOOK -> rawDest
                 recipient.phoneDigits.isNotBlank() -> PhoneUtils.formatDisplay(recipient.phoneDigits)
                 rawDest.isNotBlank() -> rawDest
                 recipient.email.isNotBlank() -> recipient.email
+                recipient.webhookUrl.isNotBlank() -> recipient.webhookUrl
                 else -> ""
               }
 
@@ -366,11 +370,15 @@ fun QuickTestSendSheet(
                 cleanMsg.isBlank() -> errorText = strings.validationMissingMessage
                 selectedChannel == ForwardChannel.EMAIL && recipient.email.isBlank() ->
                   errorText = strings.validationMissingEmail
+                selectedChannel == ForwardChannel.WEBHOOK &&
+                  !WebUrlUtils.isValid(recipient.webhookUrl) ->
+                  errorText = strings.validationMissingWebhook
                 selectedChannel == ForwardChannel.TELEGRAM &&
                   recipient.phoneDigits.isBlank() &&
                   recipient.telegramHandle.isBlank() ->
                   errorText = strings.validationMissingNameOrPhone
                 selectedChannel != ForwardChannel.EMAIL &&
+                  selectedChannel != ForwardChannel.WEBHOOK &&
                   selectedChannel != ForwardChannel.TELEGRAM &&
                   selectedChannel != ForwardChannel.MESSENGER &&
                   recipient.phoneDigits.isBlank() ->

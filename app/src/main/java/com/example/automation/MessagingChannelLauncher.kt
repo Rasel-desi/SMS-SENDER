@@ -46,6 +46,7 @@ object MessagingChannelLauncher {
     when (channel) {
       ForwardChannel.SMS -> SmsForwarder.hasSendSmsPermission(context)
       ForwardChannel.EMAIL -> isEmailAvailable(context)
+      ForwardChannel.WEBHOOK -> WebLinkSender.isNetworkAvailable(context)
       else -> resolveChannelPackage(context, channel) != null
     }
 
@@ -123,7 +124,8 @@ object MessagingChannelLauncher {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
       }
-      ForwardChannel.SMS -> null
+      ForwardChannel.SMS,
+      ForwardChannel.WEBHOOK -> null
     }
   }
 }

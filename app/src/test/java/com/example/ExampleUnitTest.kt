@@ -59,7 +59,9 @@ class ExampleUnitTest {
         forwardViaMessenger = true,
         forwardViaViber = true,
         forwardViaEmail = true,
+        forwardViaWebhook = true,
         targetEmail = "user@example.com",
+        targetWebhookUrl = "https://webhook.site/abc-123",
       )
     val channels = allRule.enabledChannels()
     assertEquals(
@@ -71,6 +73,7 @@ class ExampleUnitTest {
         com.example.data.ForwardChannel.MESSENGER,
         com.example.data.ForwardChannel.VIBER,
         com.example.data.ForwardChannel.EMAIL,
+        com.example.data.ForwardChannel.WEBHOOK,
       ),
       channels,
     )
@@ -90,6 +93,7 @@ class ExampleUnitTest {
         messengerTarget = "john.messenger",
         viberPhone = "8801555555555",
         targetEmail = "user@example.com",
+        targetWebhookUrl = "https://webhook.site/abc-123",
       )
     assertEquals("8801711111111", rule.phoneForChannel(com.example.data.ForwardChannel.WHATSAPP))
     assertEquals("8801822222222", rule.phoneForChannel(com.example.data.ForwardChannel.SMS))
@@ -98,6 +102,10 @@ class ExampleUnitTest {
     assertEquals("john.messenger", rule.destinationForChannel(com.example.data.ForwardChannel.MESSENGER))
     assertEquals("8801555555555", rule.phoneForChannel(com.example.data.ForwardChannel.VIBER))
     assertEquals("user@example.com", rule.destinationForChannel(com.example.data.ForwardChannel.EMAIL))
+    assertEquals(
+      "https://webhook.site/abc-123",
+      rule.destinationForChannel(com.example.data.ForwardChannel.WEBHOOK),
+    )
   }
 
   @Test
@@ -139,6 +147,15 @@ class ExampleUnitTest {
         email = "office@example.com",
       )
     assertEquals("office@example.com", emailContact.destinationForPlatform())
+
+    val webhookContact =
+      com.example.data.RecipientEntity(
+        displayName = "Server Hook",
+        phoneDigits = "",
+        preferredPlatform = com.example.data.ForwardChannel.WEBHOOK,
+        webhookUrl = "https://api.example.com/sms-hook",
+      )
+    assertEquals("https://api.example.com/sms-hook", webhookContact.destinationForPlatform())
   }
 
   @Test
@@ -824,6 +841,11 @@ class ExampleUnitTest {
       assertTrue(s.forwardSourceWhatsApp.isNotBlank())
       assertTrue(s.whatsAppForwardRouteSummary.isNotBlank())
       assertTrue(s.whatsAppPermissionHint.isNotBlank())
+      assertTrue(s.channelWebhook.isNotBlank())
+      assertTrue(s.targetWebhookLabel.isNotBlank())
+      assertTrue(s.validationMissingWebhook.isNotBlank())
+      assertTrue(s.webhookSendSuccessToast.isNotBlank())
+      assertTrue(String.format(s.webhookSendFailedToastFormat, "HTTP 500").contains("HTTP 500"))
     }
   }
 
@@ -942,5 +964,137 @@ class ExampleUnitTest {
         simSlotIndex = com.example.automation.SimSlotResolver.SOURCE_WHATSAPP,
       )
     assertTrue(formattedWa.startsWith("💬 WhatsApp from Rahim"))
+  }
+
+  @Test
+  fun webUrlUtilsAndWebhookRouting_validateNormalizeAndResolveTargets() {
+    assertEquals(
+      "https://webhook.site/abc-123",
+      com.example.data.WebUrlUtils.normalize("webhook.site/abc-123"),
+    )
+    assertEquals(
+      "http://192.168.1.5:8080/sms",
+      com.example.data.WebUrlUtils.normalize("http://192.168.1.5:8080/sms"),
+    )
+    assertTrue(com.example.data.WebUrlUtils.isValid("https://webhook.site/abc-123"))
+    assertTrue(com.example.data.WebUrlUtils.isValid("webhook.site/abc-123"))
+    assertTrue(com.example.data.WebUrlUtils.isValid("http://192.168.1.5:8080/sms"))
+    assertTrue(com.example.data.WebUrlUtils.isValid("localhost:3000/hook"))
+    assertFalse(com.example.data.WebUrlUtils.isValid(""))
+    assertFalse(com.example.data.WebUrlUtils.isValid("not a valid url"))
+    assertFalse(com.example.data.WebUrlUtils.isValid("javascript:alert(1)"))
+
+    val webhookMember =
+      com.example.data.RecipientEntity(
+        id = 11L,
+        displayName = "ERP Webhook",
+        phoneDigits = "",
+        preferredPlatform = com.example.data.ForwardChannel.WEBHOOK,
+        webhookUrl = "https://api.example.com/sms",
+      )
+    val smsOnlyMember =
+      com.example.data.RecipientEntity(
+        id = 12L,
+        displayName = "Rahim",
+        phoneDigits = "8801712345678",
+        preferredPlatform = com.example.data.ForwardChannel.SMS,
+      )
+    assertEquals(
+      1,
+      SmsForwarder.countReadyMembers(
+        listOf(webhookMember, smsOnlyMember),
+        com.example.data.ForwardChannel.WEBHOOK,
+      ),
+    )
+
+    val quickWebhookSchedule =
+      com.example.ui.buildQuickTestSchedule(
+        recipient = webhookMember,
+        channel = com.example.data.ForwardChannel.WEBHOOK,
+        messageText = "Test webhook payload",
+        autoTapEnabled = false,
+      )
+    assertEquals(com.example.data.ForwardChannel.WEBHOOK, quickWebhookSchedule.channel)
+    assertEquals("https://api.example.com/sms", quickWebhookSchedule.targetWebhookUrl)
+    assertEquals("", quickWebhookSchedule.recipientPhone)
+
+    val webhookLogByName =
+      com.example.data.MessageLogEntity(
+        recipientName = "ERP Webhook (Web Link)",
+        recipientPhone = "https://api.example.com/sms",
+        messageText = "OTP 9988",
+        status = com.example.data.LogStatus.FAILED,
+        detail = "HTTP 502",
+      )
+    assertEquals(
+      com.example.data.ForwardChannel.WEBHOOK,
+      com.example.ui.inferRetryChannel(webhookLogByName),
+    )
+
+    val webhookLogByUrlOnly =
+      com.example.data.MessageLogEntity(
+        recipientName = "Server",
+        recipientPhone = "http://192.168.0.10:5000/hook",
+        messageText = "Alert",
+        status = com.example.data.LogStatus.FAILED,
+        detail = "Connection timeout",
+      )
+    assertEquals(
+      com.example.data.ForwardChannel.WEBHOOK,
+      com.example.ui.inferRetryChannel(webhookLogByUrlOnly),
+    )
+
+    val filteredByUrl =
+      com.example.ui.screens.filterContacts(
+        listOf(webhookMember, smsOnlyMember),
+        "api.example.com",
+      )
+    assertEquals(listOf(11L), filteredByUrl.map { it.id })
+  }
+
+  @Test
+  fun webhookAutoRetry_computesBackoffAndBuildsRetryEntityAndStrings() {
+    assertEquals(30_000L, com.example.automation.WebhookRetryScheduler.retryDelayMillisForAttempt(1))
+    assertEquals(120_000L, com.example.automation.WebhookRetryScheduler.retryDelayMillisForAttempt(2))
+    assertEquals(300_000L, com.example.automation.WebhookRetryScheduler.retryDelayMillisForAttempt(3))
+    assertEquals(900_000L, com.example.automation.WebhookRetryScheduler.retryDelayMillisForAttempt(4))
+    assertEquals(1_800_000L, com.example.automation.WebhookRetryScheduler.retryDelayMillisForAttempt(5))
+
+    val fixedNow = 1_700_000_000_000L
+    val entity =
+      com.example.automation.WebhookRetryScheduler.buildRetryEntity(
+        targetName = "ERP Server",
+        webhookUrl = "api.example.com/hook",
+        event = "incoming_forward",
+        sender = "bKash",
+        message = "Cash In Tk 500",
+        rawBody = "Cash In Tk 500",
+        simSlot = 1,
+        source = "sms",
+        ruleName = "bKash Hook",
+        originalTimestampMillis = fixedNow - 1_000L,
+        errorDetail = "HTTP 503",
+        incomingSmsId = 42L,
+        scheduledMessageId = 0L,
+        nowMillis = fixedNow,
+      )
+    assertEquals("https://api.example.com/hook", entity.webhookUrl)
+    assertEquals(0, entity.attemptCount)
+    assertEquals(5, entity.maxAttempts)
+    assertEquals(fixedNow + 30_000L, entity.nextRetryAtMillis)
+    assertEquals(42L, entity.incomingSmsId)
+    assertEquals(null, entity.scheduledMessageId)
+
+    val en = com.example.ui.strings.AppStrings.English
+    val bn = com.example.ui.strings.AppStrings.Bengali
+    listOf(en, bn).forEach { s ->
+      assertTrue(s.webhookAutoRetryTitle.isNotBlank())
+      assertTrue(s.webhookAutoRetryEnabledDesc.isNotBlank())
+      assertTrue(s.webhookAutoRetryDisabledDesc.isNotBlank())
+      assertTrue(String.format(s.webhookPendingRetriesFormat, 3).contains("3"))
+      assertTrue(s.retryNowBtn.isNotBlank())
+      assertTrue(s.clearQueueBtn.isNotBlank())
+      assertTrue(s.webhookRetryNonePendingToast.isNotBlank())
+    }
   }
 }

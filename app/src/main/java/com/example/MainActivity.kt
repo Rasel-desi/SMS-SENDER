@@ -534,6 +534,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 onToggleMonitorSim1 = viewModel::setMonitorSim1,
                 onToggleMonitorSim2 = viewModel::setMonitorSim2,
                 onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
+                onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
                 onRequestSimPermission = {
                   phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
                 },
@@ -548,6 +549,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 uiState = uiState,
                 onClearLogs = viewModel::clearLogs,
                 onRetryLog = viewModel::retryFailedLog,
+                onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
+                onRetryPendingWebhooksNow = viewModel::retryPendingWebhooksNow,
+                onClearPendingWebhooks = viewModel::clearPendingWebhookRetries,
               )
             }
 
@@ -605,6 +609,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
                 onToggleMonitorSim1 = viewModel::setMonitorSim1,
                 onToggleMonitorSim2 = viewModel::setMonitorSim2,
                 onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
+                onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
                 onSelectCountryCode = viewModel::setDefaultCountryCode,
                 onSelectLanguage = viewModel::setLanguage,
               )
@@ -638,6 +643,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           appType,
           channel,
           targetEmail,
+          targetWebhookUrl,
           simSlotFilter,
           senderFilter,
           keywordFilter,
@@ -670,7 +676,8 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           if (
             isTelegramHandleInput ||
               channel == ForwardChannel.EMAIL ||
-              channel == ForwardChannel.MESSENGER
+              channel == ForwardChannel.MESSENGER ||
+              channel == ForwardChannel.WEBHOOK
           ) {
             selectedRecipient?.phoneDigits.orEmpty()
           } else {
@@ -678,7 +685,9 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           }
         val simLabel = strings.simSlotFilterLabel(simSlotFilter)
         val displayTarget =
-          recipientName.trim().ifBlank { targetEmail.trim().ifBlank { rawPhone.trim() } }
+          recipientName.trim().ifBlank {
+            targetWebhookUrl.trim().ifBlank { targetEmail.trim().ifBlank { rawPhone.trim() } }
+          }
         val ruleTitle = "$displayTarget ($simLabel)"
 
         viewModel.saveSmsForwardRule(
@@ -699,6 +708,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           forwardViaMessenger = channel == ForwardChannel.MESSENGER,
           forwardViaViber = channel == ForwardChannel.VIBER,
           forwardViaEmail = channel == ForwardChannel.EMAIL,
+          forwardViaWebhook = channel == ForwardChannel.WEBHOOK,
           whatsAppPhone =
             if (
               channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS
@@ -714,6 +724,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           viberPhone = if (channel == ForwardChannel.VIBER) rawPhone else "",
           targetEmail = if (channel == ForwardChannel.EMAIL) targetEmail else "",
           telegramHandle = resolvedTelegramHandle,
+          targetWebhookUrl = if (channel == ForwardChannel.WEBHOOK) targetWebhookUrl else "",
           senderFilter = senderFilter,
           keywordFilter = keywordFilter,
           simSlotFilter = simSlotFilter,
@@ -759,6 +770,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           appType,
           channel,
           targetEmail,
+          targetWebhookUrl,
           messageText,
           scheduledTimeMillis,
           repeatMode,
@@ -773,6 +785,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           appType = appType,
           channel = channel,
           targetEmail = targetEmail,
+          targetWebhookUrl = targetWebhookUrl,
           messageText = messageText,
           scheduledTimeMillis = scheduledTimeMillis,
           repeatMode = repeatMode,
@@ -826,6 +839,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           forwardViaMessenger,
           forwardViaViber,
           forwardViaEmail,
+          forwardViaWebhook,
           whatsAppPhone,
           smsPhone,
           imoPhone,
@@ -834,6 +848,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           viberPhone,
           targetEmail,
           telegramHandle,
+          targetWebhookUrl,
           senderFilter,
           keywordFilter,
           simSlotFilter,
@@ -859,6 +874,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           forwardViaMessenger = forwardViaMessenger,
           forwardViaViber = forwardViaViber,
           forwardViaEmail = forwardViaEmail,
+          forwardViaWebhook = forwardViaWebhook,
           whatsAppPhone = whatsAppPhone,
           smsPhone = smsPhone,
           imoPhone = imoPhone,
@@ -867,6 +883,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           viberPhone = viberPhone,
           targetEmail = targetEmail,
           telegramHandle = telegramHandle,
+          targetWebhookUrl = targetWebhookUrl,
           senderFilter = senderFilter,
           keywordFilter = keywordFilter,
           simSlotFilter = simSlotFilter,
@@ -916,6 +933,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           email,
           telegramHandle,
           messengerTarget,
+          webhookUrl,
           note,
           groupIds,
         ->
@@ -929,6 +947,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
           email = email,
           telegramHandle = telegramHandle,
           messengerTarget = messengerTarget,
+          webhookUrl = webhookUrl,
           note = note,
           groupIds = groupIds,
         )

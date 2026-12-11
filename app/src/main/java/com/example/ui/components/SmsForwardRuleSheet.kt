@@ -67,6 +67,7 @@ import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
+import com.example.data.WebUrlUtils
 import com.example.data.WhatsAppType
 import com.example.ui.SystemReadiness
 import com.example.ui.screens.formatFilterTokens
@@ -105,6 +106,7 @@ fun SmsForwardRuleSheet(
     forwardViaMessenger: Boolean,
     forwardViaViber: Boolean,
     forwardViaEmail: Boolean,
+    forwardViaWebhook: Boolean,
     whatsAppPhone: String,
     smsPhone: String,
     imoPhone: String,
@@ -113,6 +115,7 @@ fun SmsForwardRuleSheet(
     viberPhone: String,
     targetEmail: String,
     telegramHandle: String,
+    targetWebhookUrl: String,
     senderFilter: String,
     keywordFilter: String,
     simSlotFilter: SimSlotFilter,
@@ -162,6 +165,9 @@ fun SmsForwardRuleSheet(
   var forwardViaEmail by remember(editingRule) {
     mutableStateOf(editingRule?.forwardViaEmail ?: false)
   }
+  var forwardViaWebhook by remember(editingRule) {
+    mutableStateOf(editingRule?.forwardViaWebhook ?: false)
+  }
 
   var whatsAppPhoneInput by remember(editingRule) {
     mutableStateOf(
@@ -205,6 +211,9 @@ fun SmsForwardRuleSheet(
   }
   var telegramHandle by remember(editingRule) {
     mutableStateOf(editingRule?.telegramHandle.orEmpty())
+  }
+  var targetWebhookUrl by remember(editingRule) {
+    mutableStateOf(editingRule?.targetWebhookUrl.orEmpty())
   }
 
   var primaryPhoneInput by remember(editingRule) {
@@ -452,6 +461,7 @@ fun SmsForwardRuleSheet(
                   }
                   if (account.email.isNotBlank()) targetEmail = account.email
                   if (account.telegramHandle.isNotBlank()) telegramHandle = account.telegramHandle
+                  if (account.webhookUrl.isNotBlank()) targetWebhookUrl = account.webhookUrl
                   appType = account.appType
                   when (account.preferredPlatform) {
                     com.example.data.ForwardChannel.WHATSAPP,
@@ -462,6 +472,7 @@ fun SmsForwardRuleSheet(
                     com.example.data.ForwardChannel.MESSENGER -> forwardViaMessenger = true
                     com.example.data.ForwardChannel.VIBER -> forwardViaViber = true
                     com.example.data.ForwardChannel.EMAIL -> forwardViaEmail = true
+                    com.example.data.ForwardChannel.WEBHOOK -> forwardViaWebhook = true
                   }
                   if (ruleName.isBlank() || ruleName == lastAutoFilledRuleName) {
                     ruleName = account.displayName
@@ -798,6 +809,16 @@ fun SmsForwardRuleSheet(
               errorText = null
             },
           )
+          ChannelToggleChip(
+            label = strings.channelWebhook,
+            selected = forwardViaWebhook,
+            ready = readiness.isNetworkAvailable,
+            testTag = "sms_rule_webhook_chip",
+            onClick = {
+              forwardViaWebhook = !forwardViaWebhook
+              errorText = null
+            },
+          )
         }
       }
 
@@ -977,6 +998,22 @@ fun SmsForwardRuleSheet(
         )
       }
 
+      if (!useGroupTarget && forwardViaWebhook) {
+        OutlinedTextField(
+          value = targetWebhookUrl,
+          onValueChange = {
+            targetWebhookUrl = it
+            errorText = null
+          },
+          label = { Text(strings.targetWebhookLabel) },
+          placeholder = { Text(strings.targetWebhookHint) },
+          leadingIcon = { Icon(AppIcons.Public, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_input"),
+        )
+      }
+
       FilterTokenBuilderSection(
         title = strings.senderFilterLabel,
         placeholder = strings.addSenderTokenHint,
@@ -1110,10 +1147,12 @@ fun SmsForwardRuleSheet(
                 forwardViaTelegram ||
                 forwardViaMessenger ||
                 forwardViaViber ||
-                forwardViaEmail
+                forwardViaEmail ||
+                forwardViaWebhook
 
             val hasValidEmail =
               targetEmail.trim().let { it.contains("@") && it.contains(".") }
+            val hasValidWebhook = WebUrlUtils.isValid(targetWebhookUrl)
 
             val missingChannelName: String? =
               when {
@@ -1145,6 +1184,9 @@ fun SmsForwardRuleSheet(
               }
               !useGroupTarget && forwardViaEmail && !hasValidEmail -> {
                 errorText = strings.validationMissingEmail
+              }
+              !useGroupTarget && forwardViaWebhook && !hasValidWebhook -> {
+                errorText = strings.validationMissingWebhook
               }
               else -> {
                 val primaryPhone =
@@ -1179,6 +1221,7 @@ fun SmsForwardRuleSheet(
                   forwardViaMessenger,
                   forwardViaViber,
                   forwardViaEmail,
+                  forwardViaWebhook,
                   if (!useGroupTarget && forwardToWhatsApp) resolvedWa else "",
                   if (!useGroupTarget && forwardViaSms) resolvedSms else "",
                   if (!useGroupTarget && forwardViaImo) resolvedImo else "",
@@ -1187,6 +1230,7 @@ fun SmsForwardRuleSheet(
                   if (!useGroupTarget && forwardViaViber) resolvedViber else "",
                   if (!useGroupTarget && forwardViaEmail) targetEmail else "",
                   if (!useGroupTarget && forwardViaTelegram) telegramHandle else "",
+                  if (!useGroupTarget && forwardViaWebhook) WebUrlUtils.normalize(targetWebhookUrl) else "",
                   finalSenderFilter,
                   finalKeywordFilter,
                   simSlotFilter,

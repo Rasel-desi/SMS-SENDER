@@ -90,6 +90,7 @@ fun filterContacts(
         r.email.contains(q, ignoreCase = true) ||
         r.telegramHandle.contains(q, ignoreCase = true) ||
         r.messengerTarget.contains(q, ignoreCase = true) ||
+        r.webhookUrl.contains(q, ignoreCase = true) ||
         platformLabelProvider(r.preferredPlatform).contains(q, ignoreCase = true) ||
         matchesGroupName
     matchesPlatform && matchesGroup && matchesQuery
@@ -443,6 +444,7 @@ fun AccountsScreen(
                         recipient.messengerTarget.takeIf { it.isNotBlank() },
                         recipient.email.takeIf { it.isNotBlank() },
                         recipient.telegramHandle.takeIf { it.isNotBlank() },
+                        recipient.webhookUrl.takeIf { it.isNotBlank() },
                       ).joinToString(" • ")
                     Text(
                       text = contactSubline,

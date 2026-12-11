@@ -378,12 +378,12 @@ private fun ScheduleItemCard(
               overflow = TextOverflow.Ellipsis,
             )
             val targetDisplay =
-              if (schedule.channel == com.example.data.ForwardChannel.EMAIL &&
-                schedule.targetEmail.isNotBlank()
-              ) {
-                schedule.targetEmail
-              } else {
-                PhoneUtils.formatDisplay(schedule.recipientPhone)
+              when {
+                schedule.channel == com.example.data.ForwardChannel.EMAIL &&
+                  schedule.targetEmail.isNotBlank() -> schedule.targetEmail
+                schedule.channel == com.example.data.ForwardChannel.WEBHOOK &&
+                  schedule.targetWebhookUrl.isNotBlank() -> schedule.targetWebhookUrl
+                else -> PhoneUtils.formatDisplay(schedule.recipientPhone)
               }
             Text(
               text =

@@ -21,6 +21,7 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
   private val logDao = database.messageLogDao()
   private val smsForwardRuleDao = database.smsForwardRuleDao()
   private val incomingSmsDao = database.incomingSmsDao()
+  private val pendingWebhookRetryDao = database.pendingWebhookRetryDao()
 
   private object PrefKeys {
     val LANGUAGE = stringPreferencesKey("app_language")
@@ -29,6 +30,7 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     val MONITOR_SIM_1 = booleanPreferencesKey("monitor_sim_1")
     val MONITOR_SIM_2 = booleanPreferencesKey("monitor_sim_2")
     val MONITOR_WHATSAPP = booleanPreferencesKey("monitor_whatsapp")
+    val WEBHOOK_AUTO_RETRY = booleanPreferencesKey("webhook_auto_retry")
   }
 
   val recipients: Flow<List<RecipientEntity>> = recipientDao.observeAll()
@@ -39,6 +41,8 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
   val recentLogs: Flow<List<MessageLogEntity>> = logDao.observeRecent()
   val smsForwardRules: Flow<List<SmsForwardRuleEntity>> = smsForwardRuleDao.observeAll()
   val incomingSmsList: Flow<List<IncomingSmsEntity>> = incomingSmsDao.observeRecent()
+  val pendingWebhookRetries: Flow<List<PendingWebhookRetryEntity>> =
+    pendingWebhookRetryDao.observeAll()
 
   val language: Flow<AppLanguage> =
     appContext.dataStore.data.map { prefs ->
@@ -60,6 +64,9 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
 
   val monitorWhatsApp: Flow<Boolean> =
     appContext.dataStore.data.map { prefs -> prefs[PrefKeys.MONITOR_WHATSAPP] ?: true }
+
+  val webhookAutoRetry: Flow<Boolean> =
+    appContext.dataStore.data.map { prefs -> prefs[PrefKeys.WEBHOOK_AUTO_RETRY] ?: true }
 
   suspend fun setLanguage(language: AppLanguage) {
     appContext.dataStore.edit { it[PrefKeys.LANGUAGE] = language.name }
@@ -83,6 +90,10 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
 
   suspend fun setMonitorWhatsApp(enabled: Boolean) {
     appContext.dataStore.edit { it[PrefKeys.MONITOR_WHATSAPP] = enabled }
+  }
+
+  suspend fun setWebhookAutoRetry(enabled: Boolean) {
+    appContext.dataStore.edit { it[PrefKeys.WEBHOOK_AUTO_RETRY] = enabled }
   }
 
   fun recipientsByPlatform(platform: ForwardChannel): Flow<List<RecipientEntity>> =
@@ -221,4 +232,28 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
   suspend fun insertLog(log: MessageLogEntity): Long = logDao.insert(log)
 
   suspend fun clearLogs() = logDao.clearAll()
+
+  suspend fun getAllPendingWebhookRetries(): List<PendingWebhookRetryEntity> =
+    pendingWebhookRetryDao.getAll()
+
+  suspend fun getDueWebhookRetries(nowMillis: Long): List<PendingWebhookRetryEntity> =
+    pendingWebhookRetryDao.getDueRetries(nowMillis)
+
+  suspend fun getEarliestWebhookRetryTime(): Long? =
+    pendingWebhookRetryDao.getEarliestNextRetryTime()
+
+  suspend fun enqueueWebhookRetry(retry: PendingWebhookRetryEntity): Long =
+    pendingWebhookRetryDao.insert(retry)
+
+  suspend fun updateWebhookRetry(retry: PendingWebhookRetryEntity) {
+    pendingWebhookRetryDao.update(retry)
+  }
+
+  suspend fun deleteWebhookRetry(id: Long) {
+    pendingWebhookRetryDao.deleteById(id)
+  }
+
+  suspend fun clearPendingWebhookRetries() {
+    pendingWebhookRetryDao.clearAll()
+  }
 }

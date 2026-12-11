@@ -25,12 +25,14 @@ data class RecipientEntity(
   val email: String = "",
   val telegramHandle: String = "",
   val messengerTarget: String = "",
+  val webhookUrl: String = "",
   val note: String = "",
   val createdAt: Long = System.currentTimeMillis(),
 ) {
   fun destinationForPlatform(platform: ForwardChannel = preferredPlatform): String =
     when (platform) {
       ForwardChannel.EMAIL -> email
+      ForwardChannel.WEBHOOK -> webhookUrl
       ForwardChannel.TELEGRAM -> telegramHandle.ifBlank { phoneDigits }
       ForwardChannel.MESSENGER -> messengerTarget.ifBlank { phoneDigits }
       ForwardChannel.WHATSAPP,
@@ -106,6 +108,7 @@ data class ScheduledMessageEntity(
   val appType: WhatsAppType = WhatsAppType.WHATSAPP,
   val channel: ForwardChannel = ForwardChannel.WHATSAPP,
   val targetEmail: String = "",
+  val targetWebhookUrl: String = "",
   val messageText: String,
   val scheduledTimeMillis: Long,
   val repeatMode: RepeatMode = RepeatMode.ONCE,
@@ -145,6 +148,7 @@ data class SmsForwardRuleEntity(
   val forwardViaMessenger: Boolean = false,
   val forwardViaViber: Boolean = false,
   val forwardViaEmail: Boolean = false,
+  val forwardViaWebhook: Boolean = false,
   val whatsAppPhone: String = "",
   val smsPhone: String = "",
   val imoPhone: String = "",
@@ -152,6 +156,7 @@ data class SmsForwardRuleEntity(
   val messengerTarget: String = "",
   val viberPhone: String = "",
   val targetEmail: String = "",
+  val targetWebhookUrl: String = "",
   val telegramHandle: String = "",
   val senderFilter: String = "",
   val keywordFilter: String = "",
@@ -176,6 +181,7 @@ data class SmsForwardRuleEntity(
     if (forwardViaMessenger) add(ForwardChannel.MESSENGER)
     if (forwardViaViber) add(ForwardChannel.VIBER)
     if (forwardViaEmail) add(ForwardChannel.EMAIL)
+    if (forwardViaWebhook) add(ForwardChannel.WEBHOOK)
   }
 
   fun destinationForChannel(channel: ForwardChannel): String =
@@ -189,6 +195,7 @@ data class SmsForwardRuleEntity(
       ForwardChannel.MESSENGER -> messengerTarget.ifBlank { targetPhone }
       ForwardChannel.VIBER -> viberPhone.ifBlank { targetPhone }
       ForwardChannel.EMAIL -> targetEmail
+      ForwardChannel.WEBHOOK -> targetWebhookUrl
     }
 
   fun phoneForChannel(channel: ForwardChannel): String =
@@ -200,7 +207,8 @@ data class SmsForwardRuleEntity(
       ForwardChannel.TELEGRAM -> telegramPhone.ifBlank { targetPhone }
       ForwardChannel.MESSENGER -> messengerTarget.ifBlank { targetPhone }
       ForwardChannel.VIBER -> viberPhone.ifBlank { targetPhone }
-      ForwardChannel.EMAIL -> ""
+      ForwardChannel.EMAIL,
+      ForwardChannel.WEBHOOK -> ""
     }
 }
 
@@ -220,4 +228,29 @@ data class IncomingSmsEntity(
   val sendStatus: SmsSendStatus = SmsSendStatus.PENDING,
   val statusDetail: String = "",
   val updatedAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+  tableName = "pending_webhook_retries",
+  indices = [Index(value = ["nextRetryAtMillis"])],
+)
+data class PendingWebhookRetryEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val targetName: String,
+  val webhookUrl: String,
+  val event: String,
+  val sender: String,
+  val message: String,
+  val rawBody: String,
+  val simSlot: Int = 0,
+  val source: String = "",
+  val ruleName: String = "",
+  val originalTimestampMillis: Long = System.currentTimeMillis(),
+  val incomingSmsId: Long = 0L,
+  val scheduledMessageId: Long? = null,
+  val attemptCount: Int = 0,
+  val maxAttempts: Int = 5,
+  val nextRetryAtMillis: Long = System.currentTimeMillis(),
+  val lastError: String = "",
+  val createdAt: Long = System.currentTimeMillis(),
 )

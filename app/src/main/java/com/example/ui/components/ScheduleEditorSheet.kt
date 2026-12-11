@@ -71,6 +71,7 @@ import com.example.data.RecipientEntity
 import com.example.data.RepeatMode
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SimSlotFilter
+import com.example.data.WebUrlUtils
 import com.example.data.WhatsAppType
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
@@ -100,12 +101,13 @@ fun ScheduleEditorSheet(
     appType: WhatsAppType,
     channel: ForwardChannel,
     targetEmail: String,
+    targetWebhookUrl: String,
     simSlotFilter: SimSlotFilter,
     senderFilter: String,
     keywordFilter: String,
     includeSenderHeader: Boolean,
     autoTapEnabled: Boolean,
-  ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _ -> },
+  ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
   onSave: (
     existingId: Long,
     recipientId: Long?,
@@ -115,6 +117,7 @@ fun ScheduleEditorSheet(
     appType: WhatsAppType,
     channel: ForwardChannel,
     targetEmail: String,
+    targetWebhookUrl: String,
     messageText: String,
     scheduledTimeMillis: Long,
     repeatMode: RepeatMode,
@@ -162,6 +165,11 @@ fun ScheduleEditorSheet(
   }
   var targetEmail by remember(editingSchedule, preselectedRecipient) {
     mutableStateOf(editingSchedule?.targetEmail ?: preselectedRecipient?.email.orEmpty())
+  }
+  var targetWebhookUrl by remember(editingSchedule, preselectedRecipient) {
+    mutableStateOf(
+      editingSchedule?.targetWebhookUrl ?: preselectedRecipient?.webhookUrl.orEmpty()
+    )
   }
   var messageText by remember(editingSchedule) {
     mutableStateOf(editingSchedule?.messageText.orEmpty())
@@ -280,6 +288,7 @@ fun ScheduleEditorSheet(
                     phoneInput = ""
                   }
                   if (account.email.isNotBlank()) targetEmail = account.email
+                  if (account.webhookUrl.isNotBlank()) targetWebhookUrl = account.webhookUrl
                   errorText = null
                 },
                 leadingIcon =
@@ -437,6 +446,22 @@ fun ScheduleEditorSheet(
           singleLine = true,
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
           modifier = Modifier.fillMaxWidth().testTag("schedule_email_input"),
+        )
+      }
+
+      if (channel == ForwardChannel.WEBHOOK) {
+        OutlinedTextField(
+          value = targetWebhookUrl,
+          onValueChange = {
+            targetWebhookUrl = it
+            errorText = null
+          },
+          label = { Text(strings.targetWebhookLabel) },
+          placeholder = { Text(strings.targetWebhookHint) },
+          leadingIcon = { Icon(AppIcons.Public, contentDescription = null) },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+          modifier = Modifier.fillMaxWidth().testTag("schedule_webhook_input"),
         )
       }
 
@@ -864,9 +889,13 @@ fun ScheduleEditorSheet(
             val hasMessenger =
               channel == ForwardChannel.MESSENGER && phoneInput.trim().length >= 3
             val hasEmail = targetEmail.trim().let { it.contains("@") && it.contains(".") }
+            val hasWebhook = WebUrlUtils.isValid(targetWebhookUrl)
             when {
               channel == ForwardChannel.EMAIL && !hasEmail -> {
                 errorText = strings.validationMissingEmail
+              }
+              channel == ForwardChannel.WEBHOOK && !hasWebhook -> {
+                errorText = strings.validationMissingWebhook
               }
               channel == ForwardChannel.MESSENGER && !hasPhone && !hasMessenger -> {
                 errorText =
@@ -876,6 +905,7 @@ fun ScheduleEditorSheet(
                   )
               }
               channel != ForwardChannel.EMAIL &&
+                channel != ForwardChannel.WEBHOOK &&
                 channel != ForwardChannel.MESSENGER &&
                 !hasPhone &&
                 !hasTelegramHandle -> {
@@ -903,6 +933,7 @@ fun ScheduleEditorSheet(
                   appType,
                   channel,
                   targetEmail,
+                  if (channel == ForwardChannel.WEBHOOK) WebUrlUtils.normalize(targetWebhookUrl) else "",
                   resolvedSimFilter,
                   senderFilter,
                   keywordFilter,
@@ -920,6 +951,7 @@ fun ScheduleEditorSheet(
                   appType,
                   channel,
                   targetEmail,
+                  if (channel == ForwardChannel.WEBHOOK) WebUrlUtils.normalize(targetWebhookUrl) else "",
                   messageText,
                   scheduledMillis,
                   repeatMode,

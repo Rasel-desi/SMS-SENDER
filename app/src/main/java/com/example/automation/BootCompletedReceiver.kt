@@ -6,6 +6,7 @@ import android.content.Intent
 import com.example.BartaAutoApplication
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 class BootCompletedReceiver : BroadcastReceiver() {
@@ -25,6 +26,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
         val activeSchedules = repo.getAllEnabledSchedules()
         activeSchedules.forEach { schedule ->
           MessageAlarmScheduler.schedule(appContext, schedule)
+        }
+        if (repo.webhookAutoRetry.first()) {
+          WebhookRetryScheduler.scheduleNextAlarm(appContext, repo)
         }
       } catch (_: Exception) {
       } finally {

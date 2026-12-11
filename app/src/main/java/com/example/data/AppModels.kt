@@ -14,6 +14,7 @@ enum class ForwardChannel {
   MESSENGER,
   VIBER,
   EMAIL,
+  WEBHOOK,
 }
 
 enum class SimSlotFilter {
@@ -44,6 +45,7 @@ enum class LogStatus {
   SMS_FORWARDED,
   SMS_SENT,
   CHANNEL_SENT,
+  WEBHOOK_SENT,
   FAILED,
 }
 
@@ -52,6 +54,7 @@ enum class SmsSendStatus {
   SENT_WHATSAPP,
   OPENED_WHATSAPP,
   SENT_SMS,
+  SENT_WEBHOOK,
   SENT_BOTH,
   OPENED_APP,
   SENT_AUTO,
@@ -63,6 +66,41 @@ enum class SmsSendStatus {
 enum class AppLanguage {
   BENGALI,
   ENGLISH,
+}
+
+object WebUrlUtils {
+  fun normalize(rawUrl: String): String {
+    val trimmed = rawUrl.trim()
+    if (trimmed.isEmpty()) return ""
+    return if (trimmed.contains("://")) {
+      trimmed
+    } else if (
+      !trimmed.any { it.isWhitespace() } &&
+        (trimmed.contains(".") ||
+          trimmed.equals("localhost", ignoreCase = true) ||
+          trimmed.startsWith("localhost:", ignoreCase = true) ||
+          trimmed.startsWith("localhost/", ignoreCase = true))
+    ) {
+      "https://$trimmed"
+    } else {
+      trimmed
+    }
+  }
+
+  fun isValid(rawUrl: String): Boolean {
+    val normalized = normalize(rawUrl)
+    if (normalized.isEmpty() || normalized.any { it.isWhitespace() }) return false
+    return try {
+      val uri = java.net.URI(normalized)
+      val scheme = uri.scheme?.lowercase()
+      val host = uri.host?.lowercase() ?: ""
+      (scheme == "https" || scheme == "http") &&
+        host.isNotBlank() &&
+        (host.contains(".") || host == "localhost")
+    } catch (_: Exception) {
+      false
+    }
+  }
 }
 
 object PhoneUtils {

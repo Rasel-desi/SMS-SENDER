@@ -13,6 +13,8 @@ import com.example.automation.MessagingChannelLauncher
 import com.example.automation.NotificationHelper
 import com.example.automation.SimSlotResolver
 import com.example.automation.SmsForwarder
+import com.example.automation.WebLinkSender
+import com.example.automation.WebhookRetryScheduler
 import com.example.automation.WhatsAppLauncher
 import com.example.data.AppLanguage
 import com.example.data.AutoMessageRepository
@@ -22,6 +24,7 @@ import com.example.data.ForwardChannel
 import com.example.data.IncomingSmsEntity
 import com.example.data.LogStatus
 import com.example.data.MessageLogEntity
+import com.example.data.PendingWebhookRetryEntity
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.data.RepeatMode
@@ -29,6 +32,7 @@ import com.example.data.ScheduleStatus
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
+import com.example.data.WebUrlUtils
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +53,7 @@ data class SystemReadiness(
   val isMessengerInstalled: Boolean = false,
   val isViberInstalled: Boolean = false,
   val isEmailAvailable: Boolean = false,
+  val isNetworkAvailable: Boolean = true,
   val isAccessibilityEnabled: Boolean = false,
   val canScheduleExactAlarms: Boolean = false,
   val hasNotificationPermission: Boolean = false,
@@ -76,6 +81,7 @@ data class SystemReadiness(
       ForwardChannel.MESSENGER -> isMessengerInstalled
       ForwardChannel.VIBER -> isViberInstalled
       ForwardChannel.EMAIL -> isEmailAvailable
+      ForwardChannel.WEBHOOK -> isNetworkAvailable
     }
 }
 
@@ -102,6 +108,8 @@ data class MainUiState(
   val monitorSim1: Boolean = true,
   val monitorSim2: Boolean = true,
   val monitorWhatsApp: Boolean = true,
+  val webhookAutoRetry: Boolean = true,
+  val pendingWebhookRetries: List<PendingWebhookRetryEntity> = emptyList(),
 ) {
   val strings: AppStrings
     get() = AppStrings.forLanguage(language)
@@ -116,7 +124,8 @@ data class MainUiState(
           it.status == LogStatus.OPENED_CHAT ||
           it.status == LogStatus.SMS_FORWARDED ||
           it.status == LogStatus.SMS_SENT ||
-          it.status == LogStatus.CHANNEL_SENT
+          it.status == LogStatus.CHANNEL_SENT ||
+          it.status == LogStatus.WEBHOOK_SENT
       }
 }
 
@@ -129,6 +138,7 @@ private data class PrefsSnapshot(
   val monitorSim1: Boolean,
   val monitorSim2: Boolean,
   val monitorWhatsApp: Boolean,
+  val webhookAutoRetry: Boolean,
 )
 
 private val knownChannelLabels =
@@ -141,6 +151,9 @@ private val knownChannelLabels =
     "Messenger",
     "Viber",
     "Email",
+    "Web Link",
+    "ওয়েব লিংক",
+    "Webhook",
   )
 
 fun stripChannelLabelSuffix(recipientName: String): String {
@@ -179,6 +192,11 @@ fun inferRetryChannel(
       (trimmedTarget.startsWith("@") && !trimmedTarget.contains(".")) -> ForwardChannel.TELEGRAM
     combined.contains("Messenger", ignoreCase = true) -> ForwardChannel.MESSENGER
     combined.contains("Viber", ignoreCase = true) -> ForwardChannel.VIBER
+    combined.contains("Web Link", ignoreCase = true) ||
+      combined.contains("ওয়েব লিংক", ignoreCase = true) ||
+      combined.contains("Webhook", ignoreCase = true) ||
+      trimmedTarget.startsWith("http://", ignoreCase = true) ||
+      trimmedTarget.startsWith("https://", ignoreCase = true) -> ForwardChannel.WEBHOOK
     combined.contains("Email", ignoreCase = true) ||
       (trimmedTarget.contains("@") && trimmedTarget.contains(".")) -> ForwardChannel.EMAIL
     else -> {
@@ -208,7 +226,8 @@ fun normalizeScheduleTarget(
     ForwardChannel.MESSENGER ->
       if (trimmed.any { it.isLetter() }) trimmed
       else PhoneUtils.normalizeDigits(trimmed, countryCode)
-    ForwardChannel.EMAIL -> ""
+    ForwardChannel.EMAIL,
+    ForwardChannel.WEBHOOK -> ""
     else -> PhoneUtils.normalizeDigits(trimmed, countryCode)
   }
 }
@@ -224,9 +243,12 @@ fun buildQuickTestSchedule(
     if (channel == ForwardChannel.WHATSAPP_BUSINESS) WhatsAppType.WHATSAPP_BUSINESS
     else WhatsAppType.WHATSAPP
   val targetEmail = if (channel == ForwardChannel.EMAIL) recipient.email.trim() else ""
+  val targetWebhookUrl =
+    if (channel == ForwardChannel.WEBHOOK) WebUrlUtils.normalize(recipient.webhookUrl) else ""
   val phone =
     when (channel) {
-      ForwardChannel.EMAIL -> ""
+      ForwardChannel.EMAIL,
+      ForwardChannel.WEBHOOK -> ""
       ForwardChannel.MESSENGER -> recipient.phoneDigits.ifBlank { recipient.messengerTarget.trim() }
       else -> recipient.phoneDigits
     }
@@ -238,6 +260,7 @@ fun buildQuickTestSchedule(
     appType = appType,
     channel = channel,
     targetEmail = targetEmail,
+    targetWebhookUrl = targetWebhookUrl,
     messageText = messageText.trim(),
     scheduledTimeMillis = nowMillis,
     autoTapEnabled = autoTapEnabled,
@@ -256,7 +279,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.monitorSim1,
       repository.monitorSim2,
       repository.monitorWhatsApp,
-    ) { sim1, sim2, wa -> Triple(sim1, sim2, wa) }
+      repository.webhookAutoRetry,
+    ) { sim1, sim2, wa, webhookRetry ->
+      listOf(sim1, sim2, wa, webhookRetry)
+    }
 
   private val prefsFlow =
     combine(
@@ -264,17 +290,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.autoReturnAfterSend,
       repository.defaultCountryCode,
       readinessFlow,
-      combine(filterFlow, simMonitoringFlow) { filter, simTriple -> filter to simTriple },
-    ) { language, autoReturn, countryCode, readiness, filterAndSims ->
+      combine(filterFlow, simMonitoringFlow) { filter, toggles -> filter to toggles },
+    ) { language, autoReturn, countryCode, readiness, filterAndToggles ->
+      val toggles = filterAndToggles.second
       PrefsSnapshot(
         language = language,
         autoReturn = autoReturn,
         countryCode = countryCode,
         readiness = readiness,
-        filter = filterAndSims.first,
-        monitorSim1 = filterAndSims.second.first,
-        monitorSim2 = filterAndSims.second.second,
-        monitorWhatsApp = filterAndSims.second.third,
+        filter = filterAndToggles.first,
+        monitorSim1 = toggles[0],
+        monitorSim2 = toggles[1],
+        monitorWhatsApp = toggles[2],
+        webhookAutoRetry = toggles[3],
       )
     }
 
@@ -298,10 +326,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.smsForwardRules,
       repository.incomingSmsList,
       repository.recentLogs,
-    ) { rules, incomingSms, logs ->
-      Triple(rules, incomingSms, logs)
+      repository.pendingWebhookRetries,
+    ) { rules, incomingSms, logs, pendingRetries ->
+      listOf(rules, incomingSms, logs, pendingRetries)
     }
 
+  @Suppress("UNCHECKED_CAST")
   val uiState: StateFlow<MainUiState> =
     combine(
         contactsBundleFlow,
@@ -326,9 +356,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           groupMembersMap = groupMembersMap,
           recipientGroupsMap = recipientGroupsMap,
           schedules = schedules,
-          smsRules = smsAndLogs.first,
-          incomingSmsList = smsAndLogs.second,
-          logs = smsAndLogs.third,
+          smsRules = smsAndLogs[0] as List<SmsForwardRuleEntity>,
+          incomingSmsList = smsAndLogs[1] as List<IncomingSmsEntity>,
+          logs = smsAndLogs[2] as List<MessageLogEntity>,
+          pendingWebhookRetries = smsAndLogs[3] as List<PendingWebhookRetryEntity>,
           language = prefs.language,
           autoReturnAfterSend = prefs.autoReturn,
           defaultCountryCode = prefs.countryCode,
@@ -337,6 +368,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           monitorSim1 = prefs.monitorSim1,
           monitorSim2 = prefs.monitorSim2,
           monitorWhatsApp = prefs.monitorWhatsApp,
+          webhookAutoRetry = prefs.webhookAutoRetry,
         )
       }
       .stateIn(
@@ -351,6 +383,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       readinessFlow.update { updated }
       if (updated.hasReadSmsPermission) {
         SmsForwarder.syncDeviceInboxSms(appContext, repository)
+      }
+      if (updated.isNetworkAvailable) {
+        withContext(Dispatchers.IO) {
+          WebhookRetryScheduler.processDueRetries(appContext, repository)
+        }
       }
     }
   }
@@ -379,6 +416,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         isViberInstalled =
           MessagingChannelLauncher.resolveChannelPackage(appContext, ForwardChannel.VIBER) != null,
         isEmailAvailable = MessagingChannelLauncher.isEmailAvailable(appContext),
+        isNetworkAvailable = WebLinkSender.isNetworkAvailable(appContext),
         isAccessibilityEnabled = WhatsAppLauncher.isAccessibilityServiceEnabled(appContext),
         canScheduleExactAlarms = MessageAlarmScheduler.canScheduleExactAlarms(appContext),
         hasNotificationPermission = NotificationHelper.hasNotificationPermission(appContext),
@@ -418,6 +456,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch { repository.setMonitorWhatsApp(enabled) }
   }
 
+  fun setWebhookAutoRetry(enabled: Boolean) {
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.setWebhookAutoRetry(enabled)
+      if (enabled) {
+        WebhookRetryScheduler.scheduleNextAlarm(appContext, repository)
+      } else {
+        WebhookRetryScheduler.cancelAlarm(appContext)
+      }
+    }
+  }
+
+  fun retryPendingWebhooksNow() {
+    val strings = uiState.value.strings
+    if (uiState.value.pendingWebhookRetries.isEmpty()) {
+      Toast.makeText(appContext, strings.webhookRetryNonePendingToast, Toast.LENGTH_SHORT).show()
+      return
+    }
+    Toast.makeText(appContext, strings.retryingMessageToast, Toast.LENGTH_SHORT).show()
+    viewModelScope.launch(Dispatchers.IO) {
+      WebhookRetryScheduler.processDueRetries(appContext, repository, forceAll = true)
+    }
+  }
+
+  fun clearPendingWebhookRetries() {
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.clearPendingWebhookRetries()
+      WebhookRetryScheduler.cancelAlarm(appContext)
+    }
+  }
+
   fun setDefaultCountryCode(code: String) {
     val clean = code.filter { it.isDigit() }.take(4)
     if (clean.isNotEmpty()) {
@@ -437,6 +505,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     email: String = "",
     telegramHandle: String = "",
     messengerTarget: String = "",
+    webhookUrl: String = "",
     note: String,
     groupIds: Set<Long>? = null,
   ) {
@@ -444,11 +513,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cleanEmail = email.trim()
     val cleanHandle = telegramHandle.trim()
     val cleanMessenger = messengerTarget.trim()
+    val cleanWebhook = if (webhookUrl.isNotBlank()) WebUrlUtils.normalize(webhookUrl) else ""
     val hasAnyDestination =
       normalized.isNotBlank() ||
         cleanEmail.isNotBlank() ||
         cleanHandle.isNotBlank() ||
-        cleanMessenger.isNotBlank()
+        cleanMessenger.isNotBlank() ||
+        WebUrlUtils.isValid(cleanWebhook)
     if (displayName.isBlank() || !hasAnyDestination) return
 
     val resolvedAppType =
@@ -467,6 +538,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             email = cleanEmail,
             telegramHandle = cleanHandle,
             messengerTarget = cleanMessenger,
+            webhookUrl = cleanWebhook,
             note = note.trim(),
           )
         )
@@ -556,6 +628,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       if (appType == WhatsAppType.WHATSAPP_BUSINESS) ForwardChannel.WHATSAPP_BUSINESS
       else ForwardChannel.WHATSAPP,
     targetEmail: String = "",
+    targetWebhookUrl: String = "",
     messageText: String,
     scheduledTimeMillis: Long,
     repeatMode: RepeatMode,
@@ -570,6 +643,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         cleanRawTarget.any { it.isLetter() }
     val normalizedPhone = normalizeScheduleTarget(cleanRawTarget, countryCode, channel)
     val cleanEmail = targetEmail.trim()
+    val cleanWebhook =
+      if (targetWebhookUrl.isNotBlank()) WebUrlUtils.normalize(targetWebhookUrl) else ""
     val existingSelectedRecipient =
       recipientId?.let { id -> uiState.value.recipients.firstOrNull { it.id == id } }
     val hasRecipientTelegramHandle =
@@ -584,6 +659,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       recipientName.trim().ifBlank {
         when {
           channel == ForwardChannel.EMAIL && cleanEmail.isNotBlank() -> cleanEmail
+          channel == ForwardChannel.WEBHOOK && cleanWebhook.isNotBlank() -> cleanWebhook
           isTelegramUsername -> cleanRawTarget
           isMessengerUsername -> cleanRawTarget
           else -> PhoneUtils.formatDisplay(normalizedPhone)
@@ -592,9 +668,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cleanMessage = messageText.trim()
     if (cleanMessage.isBlank()) return
     if (channel == ForwardChannel.EMAIL && cleanEmail.isBlank()) return
+    if (channel == ForwardChannel.WEBHOOK && !WebUrlUtils.isValid(cleanWebhook)) return
     if (channel == ForwardChannel.MESSENGER && !hasMessengerTarget) return
     if (
       channel != ForwardChannel.EMAIL &&
+        channel != ForwardChannel.WEBHOOK &&
         channel != ForwardChannel.MESSENGER &&
         normalizedPhone.isBlank() &&
         !hasRecipientTelegramHandle
@@ -606,13 +684,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       var resolvedRecipientId = recipientId
       if (
         resolvedRecipientId == null &&
-          (normalizedPhone.isNotBlank() || cleanEmail.isNotBlank() || isTelegramUsername)
+          (normalizedPhone.isNotBlank() ||
+            cleanEmail.isNotBlank() ||
+            WebUrlUtils.isValid(cleanWebhook) ||
+            isTelegramUsername)
       ) {
         val existingMatch =
           uiState.value.recipients.firstOrNull {
             (!isMessengerUsername && normalizedPhone.isNotBlank() && it.phoneDigits == normalizedPhone) ||
               (isMessengerUsername && it.messengerTarget.equals(cleanRawTarget, ignoreCase = true)) ||
               (cleanEmail.isNotBlank() && it.email.equals(cleanEmail, ignoreCase = true)) ||
+              (cleanWebhook.isNotBlank() && it.webhookUrl.equals(cleanWebhook, ignoreCase = true)) ||
               (isTelegramUsername && it.telegramHandle.equals(cleanRawTarget, ignoreCase = true))
           }
         resolvedRecipientId =
@@ -626,6 +708,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 email = cleanEmail,
                 telegramHandle = if (isTelegramUsername) cleanRawTarget else "",
                 messengerTarget = if (isMessengerUsername) cleanRawTarget else "",
+                webhookUrl = cleanWebhook,
               )
             )
       }
@@ -645,6 +728,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           appType = resolvedAppType,
           channel = channel,
           targetEmail = cleanEmail,
+          targetWebhookUrl = cleanWebhook,
           messageText = cleanMessage,
           scheduledTimeMillis = scheduledTimeMillis,
           repeatMode = repeatMode,
@@ -712,6 +796,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     forwardViaMessenger: Boolean,
     forwardViaViber: Boolean,
     forwardViaEmail: Boolean,
+    forwardViaWebhook: Boolean = false,
     whatsAppPhone: String,
     smsPhone: String,
     imoPhone: String,
@@ -720,6 +805,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viberPhone: String,
     targetEmail: String,
     telegramHandle: String,
+    targetWebhookUrl: String = "",
     senderFilter: String,
     keywordFilter: String,
     simSlotFilter: SimSlotFilter = SimSlotFilter.ALL,
@@ -747,6 +833,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         .orEmpty()
     val cleanEmail = targetEmail.trim()
     val cleanHandle = telegramHandle.trim()
+    val cleanWebhook =
+      if (targetWebhookUrl.isNotBlank()) WebUrlUtils.normalize(targetWebhookUrl) else ""
     val cleanGroupName = groupName.trim()
     val cleanTargetName =
       if (groupId != null) {
@@ -754,8 +842,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       } else {
         targetName.trim().ifBlank {
           cleanEmail.ifBlank {
-            cleanHandle.ifBlank {
-              normMessengerDigits.ifBlank { PhoneUtils.formatDisplay(normalizedPhone) }
+            cleanWebhook.ifBlank {
+              cleanHandle.ifBlank {
+                normMessengerDigits.ifBlank { PhoneUtils.formatDisplay(normalizedPhone) }
+              }
             }
           }
         }
@@ -768,7 +858,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         forwardViaTelegram ||
         forwardViaMessenger ||
         forwardViaViber ||
-        forwardViaEmail
+        forwardViaEmail ||
+        forwardViaWebhook
     if (!hasAnyChannel) return
 
     viewModelScope.launch {
@@ -776,12 +867,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       if (
         groupId == null &&
           resolvedRecipientId == null &&
-          (normalizedPhone.isNotBlank() || cleanEmail.isNotBlank())
+          (normalizedPhone.isNotBlank() ||
+            cleanEmail.isNotBlank() ||
+            WebUrlUtils.isValid(cleanWebhook))
       ) {
         val existingMatch =
           uiState.value.recipients.firstOrNull {
             (normalizedPhone.isNotBlank() && it.phoneDigits == normalizedPhone) ||
-              (cleanEmail.isNotBlank() && it.email.equals(cleanEmail, ignoreCase = true))
+              (cleanEmail.isNotBlank() && it.email.equals(cleanEmail, ignoreCase = true)) ||
+              (cleanWebhook.isNotBlank() && it.webhookUrl.equals(cleanWebhook, ignoreCase = true))
           }
         val defaultPlatform =
           when {
@@ -794,6 +888,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             forwardViaMessenger -> ForwardChannel.MESSENGER
             forwardViaSms -> ForwardChannel.SMS
             forwardViaEmail -> ForwardChannel.EMAIL
+            forwardViaWebhook -> ForwardChannel.WEBHOOK
             else -> ForwardChannel.WHATSAPP
           }
         resolvedRecipientId =
@@ -807,6 +902,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 email = cleanEmail,
                 telegramHandle = cleanHandle,
                 messengerTarget = normMessengerDigits,
+                webhookUrl = cleanWebhook,
               )
             )
       }
@@ -828,6 +924,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           forwardViaMessenger = forwardViaMessenger,
           forwardViaViber = forwardViaViber,
           forwardViaEmail = forwardViaEmail,
+          forwardViaWebhook = forwardViaWebhook,
           whatsAppPhone = if (groupId != null) "" else normWa,
           smsPhone = if (groupId != null) "" else normSms,
           imoPhone = if (groupId != null) "" else normImo,
@@ -836,6 +933,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           viberPhone = if (groupId != null) "" else normViber,
           targetEmail = if (groupId != null) "" else cleanEmail,
           telegramHandle = if (groupId != null) "" else cleanHandle,
+          targetWebhookUrl = if (groupId != null) "" else cleanWebhook,
           senderFilter = senderFilter.trim(),
           keywordFilter = keywordFilter.trim(),
           simSlotFilter = simSlotFilter,
@@ -972,12 +1070,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         recipients.firstOrNull { recipient ->
           (rawDigits.isNotEmpty() && recipient.phoneDigits == rawDigits) ||
             (rawTarget.contains("@") && recipient.email.equals(rawTarget, ignoreCase = true)) ||
+            (rawTarget.startsWith("http", ignoreCase = true) &&
+              recipient.webhookUrl.equals(WebUrlUtils.normalize(rawTarget), ignoreCase = true)) ||
             recipient.displayName.equals(cleanName, ignoreCase = true)
         }
 
       val resolvedEmail =
         if (channel == ForwardChannel.EMAIL) {
           rawTarget.ifBlank { matchedRecipient?.email.orEmpty() }
+        } else {
+          ""
+        }
+      val resolvedWebhook =
+        if (channel == ForwardChannel.WEBHOOK) {
+          WebUrlUtils.normalize(rawTarget.ifBlank { matchedRecipient?.webhookUrl.orEmpty() })
         } else {
           ""
         }
@@ -988,7 +1094,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
       val resolvedPhone =
         when {
-          channel == ForwardChannel.EMAIL -> ""
+          channel == ForwardChannel.EMAIL || channel == ForwardChannel.WEBHOOK -> ""
           channel == ForwardChannel.MESSENGER && rawTarget.any { it.isLetter() } -> rawTarget
           rawDigits.isNotEmpty() ->
             PhoneUtils.normalizeDigits(rawTarget, uiState.value.defaultCountryCode)
@@ -1008,6 +1114,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             else WhatsAppType.WHATSAPP,
           channel = channel,
           targetEmail = resolvedEmail,
+          targetWebhookUrl = resolvedWebhook,
           messageText = log.messageText,
           scheduledTimeMillis = System.currentTimeMillis(),
           autoTapEnabled = true,
@@ -1029,6 +1136,82 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val channel = schedule.channel
     val channelLabel = strings.forwardChannelLabel(channel)
     val logScheduleId = schedule.id.takeIf { it > 0L }
+
+    if (channel == ForwardChannel.WEBHOOK) {
+      val cleanUrl = WebUrlUtils.normalize(schedule.targetWebhookUrl)
+      if (!WebUrlUtils.isValid(cleanUrl)) {
+        Toast.makeText(appContext, strings.validationMissingWebhook, Toast.LENGTH_SHORT).show()
+        viewModelScope.launch {
+          repository.insertLog(
+            MessageLogEntity(
+              scheduledMessageId = logScheduleId,
+              recipientName = "${schedule.recipientName} (Web Link)",
+              recipientPhone = cleanUrl,
+              messageText = schedule.messageText,
+              status = LogStatus.FAILED,
+              detail = "Invalid Web Link URL",
+            )
+          )
+        }
+        return
+      }
+      if (!isRetry) {
+        Toast.makeText(appContext, strings.messageTriggeredToast, Toast.LENGTH_SHORT).show()
+      }
+      viewModelScope.launch(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
+        val eventName = if (isRetry) "retry_message" else "manual_or_test_message"
+        val result =
+          WebLinkSender.send(
+            url = cleanUrl,
+            event = eventName,
+            sender = "SMS- Sender",
+            message = schedule.messageText,
+            recipientName = schedule.recipientName,
+            source = "app",
+            timestampMillis = now,
+          )
+        val queued =
+          if (!result.success) {
+            WebhookRetryScheduler.enqueueIfEnabled(
+              context = appContext,
+              repository = repository,
+              targetName = schedule.recipientName,
+              webhookUrl = cleanUrl,
+              event = eventName,
+              sender = "SMS- Sender",
+              message = schedule.messageText,
+              source = "app",
+              originalTimestampMillis = now,
+              errorDetail = result.detail,
+              scheduledMessageId = logScheduleId,
+            )
+          } else {
+            false
+          }
+        val logDetail =
+          if (queued) "${result.detail} (Auto-retry scheduled)"
+          else result.detail
+        repository.insertLog(
+          MessageLogEntity(
+            scheduledMessageId = logScheduleId,
+            recipientName = "${schedule.recipientName} (Web Link)",
+            recipientPhone = cleanUrl,
+            messageText = schedule.messageText,
+            status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
+            detail = logDetail,
+            timestamp = now,
+          )
+        )
+        withContext(Dispatchers.Main) {
+          val toastText =
+            if (result.success) strings.webhookSendSuccessToast
+            else String.format(strings.webhookSendFailedToastFormat, logDetail)
+          Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
+        }
+      }
+      return
+    }
 
     if (channel == ForwardChannel.SMS) {
       if (!SmsForwarder.hasSendSmsPermission(appContext)) {

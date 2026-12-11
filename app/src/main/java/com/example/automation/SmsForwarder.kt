@@ -17,6 +17,7 @@ import com.example.data.RecipientEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
 import com.example.data.SmsSendStatus
+import com.example.data.WebUrlUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -31,6 +32,7 @@ data class ResolvedForwardTarget(
   val messengerTarget: String = "",
   val viberPhone: String = "",
   val targetEmail: String = "",
+  val targetWebhookUrl: String = "",
   val telegramHandle: String = "",
   val fallbackPhone: String = "",
 ) {
@@ -45,6 +47,7 @@ data class ResolvedForwardTarget(
       ForwardChannel.MESSENGER -> messengerTarget.ifBlank { fallbackPhone }
       ForwardChannel.VIBER -> viberPhone.ifBlank { fallbackPhone }
       ForwardChannel.EMAIL -> targetEmail
+      ForwardChannel.WEBHOOK -> targetWebhookUrl
     }
 
   fun phoneForChannel(channel: ForwardChannel): String =
@@ -56,7 +59,8 @@ data class ResolvedForwardTarget(
       ForwardChannel.TELEGRAM -> telegramPhone.ifBlank { fallbackPhone }
       ForwardChannel.MESSENGER -> messengerTarget.ifBlank { fallbackPhone }
       ForwardChannel.VIBER -> viberPhone.ifBlank { fallbackPhone }
-      ForwardChannel.EMAIL -> ""
+      ForwardChannel.EMAIL,
+      ForwardChannel.WEBHOOK -> ""
     }
 }
 
@@ -90,6 +94,7 @@ object SmsForwarder {
       when (channel) {
         ForwardChannel.EMAIL ->
           member.email.trim().let { it.contains("@") && it.contains(".") }
+        ForwardChannel.WEBHOOK -> WebUrlUtils.isValid(member.webhookUrl)
         ForwardChannel.TELEGRAM ->
           member.telegramHandle.isNotBlank() ||
             member.phoneDigits.filter { it.isDigit() }.length >= 6
@@ -126,6 +131,7 @@ object SmsForwarder {
           messengerTarget = member.messengerTarget.ifBlank { member.phoneDigits },
           viberPhone = member.phoneDigits,
           targetEmail = member.email,
+          targetWebhookUrl = member.webhookUrl,
           telegramHandle = member.telegramHandle,
           fallbackPhone = member.phoneDigits,
         )
@@ -141,6 +147,7 @@ object SmsForwarder {
         messengerTarget = rule.messengerTarget,
         viberPhone = rule.viberPhone,
         targetEmail = rule.targetEmail,
+        targetWebhookUrl = rule.targetWebhookUrl,
         telegramHandle = rule.telegramHandle,
         fallbackPhone = rule.targetPhone,
       )
@@ -310,6 +317,7 @@ object SmsForwarder {
       }
 
       var smsSentCount = 0
+      var webhookSentCount = 0
       var waOpened = false
       var autoArmed = false
       val openedApps = mutableListOf<String>()
@@ -317,11 +325,11 @@ object SmsForwarder {
       var uiLaunchCount = 0
       var lastLaunchHadAutoTap = false
 
-      if (ruleIndex > 0 && channels.any { it != ForwardChannel.SMS }) {
+      if (ruleIndex > 0 && channels.any { it != ForwardChannel.SMS && it != ForwardChannel.WEBHOOK }) {
         waitForTicketCompletion(context)
       }
 
-      val appChannels = channels.filter { it != ForwardChannel.SMS }
+      val appChannels = channels.filter { it != ForwardChannel.SMS && it != ForwardChannel.WEBHOOK }
       val totalUiActions = targets.size * appChannels.size
 
       if (ForwardChannel.SMS in channels) {
@@ -339,6 +347,34 @@ object SmsForwarder {
             smsSentCount++
           } else if (smsRes.second.isNotBlank()) {
             errors += "${target.recipientName}: ${smsRes.second}"
+          }
+        }
+      }
+
+      if (ForwardChannel.WEBHOOK in channels) {
+        val sourceType =
+          if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "whatsapp" else "sms"
+        targets.forEach { target ->
+          val webRes =
+            forwardOverWebhook(
+              context = context,
+              repository = repository,
+              targetName = target.recipientName,
+              webhookUrl = target.targetWebhookUrl,
+              event = "incoming_forward",
+              sender = sender,
+              formattedText = formattedText,
+              rawBody = body,
+              simSlot = simSlotIndex,
+              source = sourceType,
+              ruleName = rule.ruleName,
+              timestamp = now,
+              incomingSmsId = incomingSmsId,
+            )
+          if (webRes.first) {
+            webhookSentCount++
+          } else if (webRes.second.isNotBlank()) {
+            errors += "${target.recipientName}: ${webRes.second}"
           }
         }
       }
@@ -390,6 +426,7 @@ object SmsForwarder {
       }
 
       val smsSentOk = smsSentCount > 0
+      val webhookSentOk = webhookSentCount > 0
       if (incomingSmsId > 0L) {
         val hasWhatsAppOnly =
           appChannels.all {
@@ -398,11 +435,14 @@ object SmsForwarder {
         val newStatus =
           when {
             autoArmed -> SmsSendStatus.PENDING
+            smsSentOk && webhookSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_BOTH
             smsSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_SMS
-            smsSentOk && openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
+            webhookSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_WEBHOOK
+            (smsSentOk || webhookSentOk) && openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
             waOpened && hasWhatsAppOnly -> SmsSendStatus.OPENED_WHATSAPP
             openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
             smsSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_SMS
+            webhookSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_WEBHOOK
             errors.isNotEmpty() -> SmsSendStatus.FAILED
             else -> SmsSendStatus.OPENED_APP
           }
@@ -411,9 +451,16 @@ object SmsForwarder {
         val detail =
           when (newStatus) {
             SmsSendStatus.SENT_SMS -> "Sent via SMS$groupSuffix"
+            SmsSendStatus.SENT_WEBHOOK -> "Sent to Web Link$groupSuffix"
+            SmsSendStatus.SENT_BOTH -> "Sent via SMS & Web Link$groupSuffix"
             SmsSendStatus.OPENED_WHATSAPP -> "Opened WhatsApp$groupSuffix"
             SmsSendStatus.OPENED_APP -> {
-              val prefix = if (smsSentOk) "SMS + " else ""
+              val prefixParts = buildList {
+                if (smsSentOk) add("SMS")
+                if (webhookSentOk) add("Web Link")
+              }
+              val prefix =
+                if (prefixParts.isNotEmpty()) "${prefixParts.joinToString(" + ")} + " else ""
               "${prefix}Opened ${openedApps.joinToString(", ")}$groupSuffix"
             }
             SmsSendStatus.PENDING -> "Auto-send armed for ${openedApps.joinToString(", ")}$groupSuffix"
@@ -427,7 +474,7 @@ object SmsForwarder {
             channels
               .map { targets.first().destinationForChannel(it) }
               .firstOrNull { it.isNotBlank() }
-              ?: rule.targetPhone.ifBlank { rule.targetEmail }
+              ?: rule.targetPhone.ifBlank { rule.targetEmail.ifBlank { rule.targetWebhookUrl } }
           }
         repository.updateIncomingSmsStatus(
           id = incomingSmsId,
@@ -475,6 +522,7 @@ object SmsForwarder {
           messengerTarget = member.messengerTarget.ifBlank { member.phoneDigits },
           viberPhone = member.phoneDigits,
           targetEmail = member.email,
+          targetWebhookUrl = member.webhookUrl,
           telegramHandle = member.telegramHandle,
           fallbackPhone = member.phoneDigits,
         )
@@ -490,6 +538,23 @@ object SmsForwarder {
             timestamp = now + index,
           )
         if (smsRes.first) successCount++ else failedCount++
+      } else if (channel == ForwardChannel.WEBHOOK) {
+        val webRes =
+          forwardOverWebhook(
+            context = context,
+            repository = repository,
+            targetName = target.recipientName,
+            webhookUrl = target.targetWebhookUrl,
+            event = "group_send",
+            sender = "SMS- Sender",
+            formattedText = cleanMsg,
+            rawBody = cleanMsg,
+            simSlot = 0,
+            source = "group",
+            ruleName = group.name,
+            timestamp = now + index,
+          )
+        if (webRes.first) successCount++ else failedCount++
       } else {
         if (uiLaunchCount > 0) {
           if (lastLaunchHadAutoTap) {
@@ -537,7 +602,94 @@ object SmsForwarder {
       ForwardChannel.MESSENGER -> "Messenger"
       ForwardChannel.VIBER -> "Viber"
       ForwardChannel.EMAIL -> "Email"
+      ForwardChannel.WEBHOOK -> "Web Link"
     }
+
+  private suspend fun forwardOverWebhook(
+    context: Context,
+    repository: AutoMessageRepository,
+    targetName: String,
+    webhookUrl: String,
+    event: String,
+    sender: String,
+    formattedText: String,
+    rawBody: String,
+    simSlot: Int,
+    source: String,
+    ruleName: String,
+    timestamp: Long,
+    incomingSmsId: Long = 0L,
+    scheduledMessageId: Long? = null,
+  ): Pair<Boolean, String> {
+    val normalizedUrl = WebUrlUtils.normalize(webhookUrl)
+    if (!WebUrlUtils.isValid(normalizedUrl)) {
+      val msg = "Invalid or missing Web Link URL"
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "$targetName (Web Link)",
+          recipientPhone = webhookUrl,
+          messageText = formattedText,
+          status = LogStatus.FAILED,
+          detail = msg,
+          timestamp = timestamp,
+        )
+      )
+      return false to msg
+    }
+
+    val result =
+      WebLinkSender.send(
+        url = normalizedUrl,
+        event = event,
+        sender = sender,
+        message = formattedText,
+        rawBody = rawBody,
+        simSlot = simSlot,
+        source = source,
+        recipientName = targetName,
+        ruleName = ruleName,
+        timestampMillis = timestamp,
+      )
+
+    val queued =
+      if (!result.success) {
+        WebhookRetryScheduler.enqueueIfEnabled(
+          context = context,
+          repository = repository,
+          targetName = targetName,
+          webhookUrl = normalizedUrl,
+          event = event,
+          sender = sender,
+          message = formattedText,
+          rawBody = rawBody,
+          simSlot = simSlot,
+          source = source,
+          ruleName = ruleName,
+          originalTimestampMillis = timestamp,
+          errorDetail = result.detail,
+          incomingSmsId = incomingSmsId,
+          scheduledMessageId = scheduledMessageId,
+        )
+      } else {
+        false
+      }
+    val logDetail =
+      if (result.success) result.detail
+      else if (queued) "${result.detail} (Auto-retry scheduled)"
+      else result.detail
+
+    repository.insertLog(
+      MessageLogEntity(
+        recipientName = "$targetName (Web Link)",
+        recipientPhone = normalizedUrl,
+        messageText = formattedText,
+        status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
+        detail = logDetail,
+        timestamp = timestamp,
+      )
+    )
+    return result.success to (if (result.success) "" else logDetail)
+  }
 
   private suspend fun forwardOverSms(
     context: Context,

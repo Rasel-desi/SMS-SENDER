@@ -515,6 +515,7 @@ private fun DashboardSmsPreviewCard(
     when (sms.sendStatus) {
       SmsSendStatus.SENT_WHATSAPP,
       SmsSendStatus.SENT_SMS,
+      SmsSendStatus.SENT_WEBHOOK,
       SmsSendStatus.SENT_BOTH,
       SmsSendStatus.SENT_AUTO -> StatusSuccess
       SmsSendStatus.OPENED_WHATSAPP,

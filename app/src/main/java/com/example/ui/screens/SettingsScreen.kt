@@ -46,7 +46,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.AppLanguage
 import com.example.data.ForwardChannel
 import com.example.ui.MainUiState
@@ -70,6 +72,7 @@ fun SettingsScreen(
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
   onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
+  onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
   onSelectCountryCode: (String) -> Unit = {},
   onSelectLanguage: (AppLanguage) -> Unit,
   modifier: Modifier = Modifier,
@@ -399,6 +402,41 @@ fun SettingsScreen(
               )
             }
 
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              SimMonitorToggleRow(
+                title = strings.webhookAutoRetryTitle,
+                description =
+                  if (uiState.webhookAutoRetry) strings.webhookAutoRetryEnabledDesc
+                  else strings.webhookAutoRetryDisabledDesc,
+                checked = uiState.webhookAutoRetry,
+                onCheckedChange = onToggleWebhookAutoRetry,
+                switchTestTag = "webhook_auto_retry_switch",
+              )
+              if (uiState.pendingWebhookRetries.isNotEmpty()) {
+                Surface(
+                  shape = MaterialTheme.shapes.small,
+                  color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                  modifier = Modifier.testTag("settings_pending_webhook_badge"),
+                ) {
+                  Text(
+                    text =
+                      String.format(
+                        strings.webhookPendingRetriesFormat,
+                        uiState.pendingWebhookRetries.size,
+                      ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  )
+                }
+              }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -467,6 +505,16 @@ fun SettingsScreen(
             }
           }
         }
+      }
+
+      item {
+        Text(
+          text = "${strings.appTitle} • v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+          style = MaterialTheme.typography.labelMedium,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+          textAlign = TextAlign.Center,
+          modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("settings_version_label"),
+        )
       }
     }
   }

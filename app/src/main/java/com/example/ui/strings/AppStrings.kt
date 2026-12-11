@@ -74,6 +74,7 @@ sealed class AppStrings {
   abstract val channelMessenger: String
   abstract val channelViber: String
   abstract val channelEmail: String
+  abstract val channelWebhook: String
   abstract val whatsAppPhoneLabel: String
   abstract val smsPhoneLabel: String
   abstract val imoPhoneLabel: String
@@ -83,6 +84,8 @@ sealed class AppStrings {
   abstract val viberPhoneLabel: String
   abstract val targetEmailLabel: String
   abstract val targetEmailHint: String
+  abstract val targetWebhookLabel: String
+  abstract val targetWebhookHint: String
   abstract val telegramHandleLabel: String
   abstract val telegramHandleHint: String
   abstract val channelInstalledLabel: String
@@ -160,6 +163,7 @@ sealed class AppStrings {
   abstract val disclosureLater: String
   abstract val validationMissingNameOrPhone: String
   abstract val validationMissingEmail: String
+  abstract val validationMissingWebhook: String
   abstract val validationMissingMessage: String
   abstract val validationMissingChannel: String
   abstract val validationMissingChannelTargetFormat: String
@@ -167,6 +171,8 @@ sealed class AppStrings {
   abstract val channelNotFoundFormat: String
   abstract val messageTriggeredToast: String
   abstract val smsTestTriggeredToast: String
+  abstract val webhookSendSuccessToast: String
+  abstract val webhookSendFailedToastFormat: String
   abstract val smsPermissionGrantedToast: String
   abstract val smsPermissionDeniedToast: String
   abstract val smsTabInbox: String
@@ -331,6 +337,13 @@ sealed class AppStrings {
   abstract val forwardSourceWhatsApp: String
   abstract val whatsAppForwardRouteSummary: String
   abstract val whatsAppPermissionHint: String
+  abstract val webhookAutoRetryTitle: String
+  abstract val webhookAutoRetryEnabledDesc: String
+  abstract val webhookAutoRetryDisabledDesc: String
+  abstract val webhookPendingRetriesFormat: String
+  abstract val retryNowBtn: String
+  abstract val clearQueueBtn: String
+  abstract val webhookRetryNonePendingToast: String
 
   fun repeatLabel(mode: RepeatMode): String =
     when (mode) {
@@ -356,6 +369,8 @@ sealed class AppStrings {
       LogStatus.SMS_FORWARDED -> if (isBengali) "SMS ফরওয়ার্ড হয়েছে" else "SMS Forwarded"
       LogStatus.SMS_SENT -> if (isBengali) "SMS পাঠানো হয়েছে" else "SMS Sent"
       LogStatus.CHANNEL_SENT -> if (isBengali) "মাধ্যমে খোলা/পাঠানো" else "Channel Opened"
+      LogStatus.WEBHOOK_SENT ->
+        if (isBengali) "ওয়েব লিংকে পাঠানো হয়েছে" else "Sent to Web Link"
       LogStatus.FAILED -> if (isBengali) "ব্যর্থ" else "Failed"
     }
 
@@ -375,6 +390,7 @@ sealed class AppStrings {
       ForwardChannel.MESSENGER -> channelMessenger
       ForwardChannel.VIBER -> channelViber
       ForwardChannel.EMAIL -> channelEmail
+      ForwardChannel.WEBHOOK -> channelWebhook
     }
 
   fun phoneFieldLabel(channel: ForwardChannel): String =
@@ -387,6 +403,7 @@ sealed class AppStrings {
       ForwardChannel.MESSENGER -> messengerTargetLabel
       ForwardChannel.VIBER -> viberPhoneLabel
       ForwardChannel.EMAIL -> targetEmailLabel
+      ForwardChannel.WEBHOOK -> targetWebhookLabel
     }
 
   fun smsStatusLabel(status: SmsSendStatus): String =
@@ -397,8 +414,10 @@ sealed class AppStrings {
       SmsSendStatus.OPENED_WHATSAPP ->
         if (isBengali) "WhatsApp খোলা হয়েছে" else "WhatsApp Opened"
       SmsSendStatus.SENT_SMS -> if (isBengali) "SMS-এ পাঠানো হয়েছে" else "Sent via SMS"
+      SmsSendStatus.SENT_WEBHOOK ->
+        if (isBengali) "ওয়েব লিংকে পাঠানো হয়েছে" else "Sent to Web Link"
       SmsSendStatus.SENT_BOTH ->
-        if (isBengali) "WhatsApp ও SMS-এ পাঠানো হয়েছে" else "Sent via WhatsApp & SMS"
+        if (isBengali) "একাধিক মাধ্যমে পাঠানো হয়েছে" else "Sent to Multiple Channels"
       SmsSendStatus.OPENED_APP ->
         if (isBengali) "অ্যাপ/মাধ্যমে খোলা হয়েছে" else "Opened in App"
       SmsSendStatus.SENT_AUTO ->
@@ -468,7 +487,7 @@ sealed class AppStrings {
       "প্রথমে একটি অ্যাকাউন্ট বা মাধ্যম নির্বাচন করে সময় ও মেসেজ সেট করুন। নির্ধারিত সময়েই মেসেজ পৌঁছে যাবে।"
     override val emptySmsRulesTitle = "কোনো SMS অটো-ফরওয়ার্ড সেটিংস সেট করা নেই"
     override val emptySmsRulesBody =
-      "ফোনে আসা SMS কোন নম্বর, ইমু, টেলিগ্রাম, মেসেঞ্জার, ভাইবার, ইমেইল বা হোয়াটসঅ্যাপে যাবে তা এখানে সেট করুন।"
+      "ফোনে আসা SMS কোন নম্বর, ইমু, টেলিগ্রাম, মেসেঞ্জার, ভাইবার, ইমেইল, ওয়েব লিংক বা হোয়াটসঅ্যাপে যাবে তা এখানে সেট করুন।"
     override val emptyAccountsTitle = "কোনো অ্যাকাউন্ট সেট করা নেই"
     override val emptyAccountsBody =
       "আপনি যাদের কাছে অটোমেটিক মেসেজ পাঠাতে চান, তাদের নাম, মোবাইল নাম্বার, টেলিগ্রাম বা ইমেইল এখানে সেভ করে রাখুন।"
@@ -496,6 +515,7 @@ sealed class AppStrings {
     override val channelMessenger = "মেসেঞ্জার"
     override val channelViber = "ভাইবার"
     override val channelEmail = "ইমেইল"
+    override val channelWebhook = "ওয়েব লিংক"
     override val whatsAppPhoneLabel = "WhatsApp নম্বর"
     override val smsPhoneLabel = "সিম SMS নম্বর"
     override val imoPhoneLabel = "ইমু (imo) নম্বর"
@@ -505,6 +525,8 @@ sealed class AppStrings {
     override val viberPhoneLabel = "ভাইবার (Viber) নম্বর"
     override val targetEmailLabel = "প্রাপকের ইমেইল ঠিকানা"
     override val targetEmailHint = "যেমন: name@example.com"
+    override val targetWebhookLabel = "ওয়েব লিংক URL (Webhook)"
+    override val targetWebhookHint = "যেমন: https://example.com/sms-webhook"
     override val telegramHandleLabel = "টেলিগ্রাম ইউজারনেম (ঐচ্ছিক)"
     override val telegramHandleHint = "যেমন: @username (না দিলে নম্বর ব্যবহার হবে)"
     override val channelInstalledLabel = "ইনস্টল আছে"
@@ -583,14 +605,18 @@ sealed class AppStrings {
     override val disclosureLater = "পরে করব"
     override val validationMissingNameOrPhone = "অনুগ্রহ করে প্রাপকের সঠিক ফোন নম্বর দিন"
     override val validationMissingEmail = "ইমেইলে পাঠাতে সঠিক ইমেইল ঠিকানা লিখুন"
+    override val validationMissingWebhook =
+      "অনুগ্রহ করে সঠিক ওয়েব লিংক URL লিখুন (যেমন: https://example.com/webhook)"
     override val validationMissingMessage = "অনুগ্রহ করে পাঠানোর জন্য মেসেজ লিখুন"
     override val validationMissingChannel =
-      "অন্তত একটি মাধ্যম চালু করুন (WhatsApp, SMS, ইমু, টেলিগ্রাম, মেসেঞ্জার, ভাইবার বা ইমেইল)"
+      "অন্তত একটি মাধ্যম চালু করুন (WhatsApp, SMS, ইমু, টেলিগ্রাম, মেসেঞ্জার, ভাইবার, ইমেইল বা ওয়েব লিংক)"
     override val validationMissingChannelTargetFormat = "অনুগ্রহ করে %s-এর জন্য সঠিক নম্বর বা তথ্য লিখুন"
     override val whatsAppNotFoundToast = "ফোনে WhatsApp ইনস্টল করা পাওয়া যায়নি"
     override val channelNotFoundFormat = "ফোনে %s ইনস্টল বা সেট করা পাওয়া যায়নি"
     override val messageTriggeredToast = "নির্বাচিত মাধ্যমে পাঠানো শুরু হয়েছে"
     override val smsTestTriggeredToast = "টেস্ট SMS ফরওয়ার্ড শুরু হয়েছে"
+    override val webhookSendSuccessToast = "ওয়েব লিংকে মেসেজ সফলভাবে পাঠানো হয়েছে"
+    override val webhookSendFailedToastFormat = "ওয়েব লিংকে পাঠানো ব্যর্থ হয়েছে: %s"
     override val smsPermissionGrantedToast = "SMS পড়ার ও গ্রহণের অনুমতি চালু হয়েছে"
     override val smsPermissionDeniedToast = "SMS অনুমতি দেওয়া হয়নি — ফোনের Settings থেকে অনুমতি দিন"
     override val smsTabInbox = "আসা SMS"
@@ -769,6 +795,15 @@ sealed class AppStrings {
       "সিমের SMS ছাড়াই WhatsApp ও WA Business-এ আসা ইনকামিং মেসেজ অটো ফরওয়ার্ড হবে (নোটিফিকেশন অন থাকতে হবে)।"
     override val whatsAppPermissionHint =
       "WhatsApp মেসেজ পড়তে নিচের বাটন থেকে Notification Access চালু করুন।"
+    override val webhookAutoRetryTitle = "ওয়েব লিংক অটো-রিসেন্ড"
+    override val webhookAutoRetryEnabledDesc =
+      "চালু আছে — ওয়েব লিংকে পাঠানো ব্যর্থ হলে স্বয়ংক্রিয়ভাবে আবার পাঠাবে"
+    override val webhookAutoRetryDisabledDesc =
+      "বন্ধ আছে — ওয়েব লিংকে পাঠানো ব্যর্থ হলে পুনরায় স্বয়ংক্রিয় চেষ্টা করবে না"
+    override val webhookPendingRetriesFormat = "অপেক্ষমান রিসেন্ড: %dটি"
+    override val retryNowBtn = "এখনই পাঠান"
+    override val clearQueueBtn = "কিউ মুছুন"
+    override val webhookRetryNonePendingToast = "পুনরায় পাঠানোর মতো কোনো মেসেজ অপেক্ষমান নেই"
   }
 
   object English : AppStrings() {
@@ -810,7 +845,7 @@ sealed class AppStrings {
       "Select a recipient and delivery medium, write your message, and pick a time to automate delivery."
     override val emptySmsRulesTitle = "No SMS forwarding settings yet"
     override val emptySmsRulesBody =
-      "Choose where incoming SMS should forward: WhatsApp, SMS, imo, Telegram, Messenger, Viber, or Email."
+      "Choose where incoming SMS should forward: WhatsApp, SMS, imo, Telegram, Messenger, Viber, Email, or Web Link."
     override val emptyAccountsTitle = "No accounts configured"
     override val emptyAccountsBody =
       "Save recipient phone numbers, Telegram usernames, and emails here for quick scheduling or forwarding."
@@ -838,6 +873,7 @@ sealed class AppStrings {
     override val channelMessenger = "Messenger"
     override val channelViber = "Viber"
     override val channelEmail = "Email"
+    override val channelWebhook = "Web Link"
     override val whatsAppPhoneLabel = "WhatsApp Number"
     override val smsPhoneLabel = "SIM SMS Number"
     override val imoPhoneLabel = "imo Number"
@@ -847,6 +883,8 @@ sealed class AppStrings {
     override val viberPhoneLabel = "Viber Number"
     override val targetEmailLabel = "Target Email Address"
     override val targetEmailHint = "e.g. name@example.com"
+    override val targetWebhookLabel = "Web Link URL (Webhook)"
+    override val targetWebhookHint = "e.g. https://example.com/sms-webhook"
     override val telegramHandleLabel = "Telegram Username (optional)"
     override val telegramHandleHint = "e.g. @username (falls back to number)"
     override val channelInstalledLabel = "Installed"
@@ -925,14 +963,18 @@ sealed class AppStrings {
     override val disclosureLater = "Not Now"
     override val validationMissingNameOrPhone = "Please enter a valid recipient phone number"
     override val validationMissingEmail = "Please enter a valid email address"
+    override val validationMissingWebhook =
+      "Please enter a valid Web Link URL (e.g. https://example.com/webhook)"
     override val validationMissingMessage = "Please enter a message to send"
     override val validationMissingChannel =
-      "Enable at least one medium (WhatsApp, SMS, imo, Telegram, Messenger, Viber, or Email)"
+      "Enable at least one medium (WhatsApp, SMS, imo, Telegram, Messenger, Viber, Email, or Web Link)"
     override val validationMissingChannelTargetFormat = "Please enter a valid number or target for %s"
     override val whatsAppNotFoundToast = "WhatsApp is not installed on this phone"
     override val channelNotFoundFormat = "%s is not installed or configured on this phone"
     override val messageTriggeredToast = "Launching selected channel to send"
     override val smsTestTriggeredToast = "Running test SMS forward"
+    override val webhookSendSuccessToast = "Message sent to Web Link successfully"
+    override val webhookSendFailedToastFormat = "Failed to send to Web Link: %s"
     override val smsPermissionGrantedToast = "SMS read and receive permissions granted"
     override val smsPermissionDeniedToast = "SMS permission denied — enable it in App Settings to intercept SMS"
     override val smsTabInbox = "Incoming SMS"
@@ -1112,6 +1154,15 @@ sealed class AppStrings {
       "Forwards incoming WhatsApp & WA Business messages without needing SIM SMS permissions (keep notifications enabled)."
     override val whatsAppPermissionHint =
       "Grant Notification Access so the app can read incoming WhatsApp messages."
+    override val webhookAutoRetryTitle = "Web Link Auto-Retry"
+    override val webhookAutoRetryEnabledDesc =
+      "ON — automatically retries failed Web Link deliveries in the background"
+    override val webhookAutoRetryDisabledDesc =
+      "OFF — failed Web Link sends will wait for manual retry"
+    override val webhookPendingRetriesFormat = "Pending Retries: %d"
+    override val retryNowBtn = "Retry Now"
+    override val clearQueueBtn = "Clear Queue"
+    override val webhookRetryNonePendingToast = "No pending Web Link retries"
   }
 
   companion object {

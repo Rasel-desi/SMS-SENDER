@@ -40,8 +40,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -114,6 +116,9 @@ fun LogsScreen(
   uiState: MainUiState,
   onClearLogs: () -> Unit,
   onRetryLog: (MessageLogEntity) -> Unit,
+  onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
+  onRetryPendingWebhooksNow: () -> Unit = {},
+  onClearPendingWebhooks: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -189,6 +194,136 @@ fun LogsScreen(
             accent = StatusError,
             modifier = Modifier.weight(1f),
           )
+        }
+      }
+
+      item {
+        ElevatedCard(
+          shape = MaterialTheme.shapes.medium,
+          modifier = Modifier.fillMaxWidth().testTag("logs_webhook_retry_card"),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Row(
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+              ) {
+                Box(
+                  modifier =
+                    Modifier.size(36.dp)
+                      .clip(CircleShape)
+                      .background(
+                        if (uiState.webhookAutoRetry) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant
+                      ),
+                  contentAlignment = Alignment.Center,
+                ) {
+                  Icon(
+                    imageVector = AppIcons.Public,
+                    contentDescription = null,
+                    tint =
+                      if (uiState.webhookAutoRetry) MaterialTheme.colorScheme.primary
+                      else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp),
+                  )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = strings.webhookAutoRetryTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text =
+                      if (uiState.webhookAutoRetry) strings.webhookAutoRetryEnabledDesc
+                      else strings.webhookAutoRetryDisabledDesc,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+              }
+              Switch(
+                checked = uiState.webhookAutoRetry,
+                onCheckedChange = onToggleWebhookAutoRetry,
+                modifier = Modifier.testTag("logs_webhook_retry_switch"),
+              )
+            }
+
+            if (uiState.pendingWebhookRetries.isNotEmpty()) {
+              Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                modifier = Modifier.fillMaxWidth().testTag("logs_pending_webhooks_banner"),
+              ) {
+                Column(
+                  modifier = Modifier.fillMaxWidth().padding(10.dp),
+                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                  Text(
+                    text =
+                      String.format(
+                        strings.webhookPendingRetriesFormat,
+                        uiState.pendingWebhookRetries.size,
+                      ),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                  )
+                  Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                  ) {
+                    FilledTonalButton(
+                      onClick = onRetryPendingWebhooksNow,
+                      modifier =
+                        Modifier.weight(1f)
+                          .heightIn(min = 48.dp)
+                          .testTag("retry_pending_webhooks_btn"),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = strings.retryNowBtn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                    OutlinedButton(
+                      onClick = onClearPendingWebhooks,
+                      modifier =
+                        Modifier.weight(1f)
+                          .heightIn(min = 48.dp)
+                          .testTag("clear_pending_webhooks_btn"),
+                    ) {
+                      Icon(
+                        imageVector = Icons.Rounded.Delete,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                      Spacer(modifier = Modifier.width(6.dp))
+                      Text(
+                        text = strings.clearQueueBtn,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                      )
+                    }
+                  }
+                }
+              }
+            }
+          }
         }
       }
 
@@ -375,7 +510,8 @@ private fun MessageLogCard(
     when (log.status) {
       LogStatus.AUTO_SENT,
       LogStatus.SMS_FORWARDED,
-      LogStatus.SMS_SENT -> StatusSuccess
+      LogStatus.SMS_SENT,
+      LogStatus.WEBHOOK_SENT -> StatusSuccess
       LogStatus.OPENED_CHAT,
       LogStatus.CHANNEL_SENT,
       LogStatus.TRIGGERED -> MaterialTheme.colorScheme.primary
@@ -386,7 +522,8 @@ private fun MessageLogCard(
     when (log.status) {
       LogStatus.AUTO_SENT,
       LogStatus.SMS_FORWARDED,
-      LogStatus.SMS_SENT -> Icons.Rounded.CheckCircle
+      LogStatus.SMS_SENT,
+      LogStatus.WEBHOOK_SENT -> Icons.Rounded.CheckCircle
       LogStatus.OPENED_CHAT,
       LogStatus.CHANNEL_SENT,
       LogStatus.TRIGGERED -> AppIcons.ScheduleSend

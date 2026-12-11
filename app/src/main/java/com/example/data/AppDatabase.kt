@@ -63,8 +63,9 @@ class Converters {
       MessageLogEntity::class,
       SmsForwardRuleEntity::class,
       IncomingSmsEntity::class,
+      PendingWebhookRetryEntity::class,
     ],
-  version = 8,
+  version = 10,
   exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -80,6 +81,8 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun smsForwardRuleDao(): SmsForwardRuleDao
 
   abstract fun incomingSmsDao(): IncomingSmsDao
+
+  abstract fun pendingWebhookRetryDao(): PendingWebhookRetryDao
 
   companion object {
     @Volatile private var INSTANCE: AppDatabase? = null
@@ -272,6 +275,57 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_8_9 =
+      object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE `recipients` ADD COLUMN `webhookUrl` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `scheduled_messages` ADD COLUMN `targetWebhookUrl` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `sms_forward_rules` ADD COLUMN `forwardViaWebhook` INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE `sms_forward_rules` ADD COLUMN `targetWebhookUrl` TEXT NOT NULL DEFAULT ''"
+          )
+        }
+      }
+
+    internal val MIGRATION_9_10 =
+      object : Migration(9, 10) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `pending_webhook_retries` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `targetName` TEXT NOT NULL,
+              `webhookUrl` TEXT NOT NULL,
+              `event` TEXT NOT NULL,
+              `sender` TEXT NOT NULL,
+              `message` TEXT NOT NULL,
+              `rawBody` TEXT NOT NULL,
+              `simSlot` INTEGER NOT NULL,
+              `source` TEXT NOT NULL,
+              `ruleName` TEXT NOT NULL,
+              `originalTimestampMillis` INTEGER NOT NULL,
+              `incomingSmsId` INTEGER NOT NULL,
+              `scheduledMessageId` INTEGER,
+              `attemptCount` INTEGER NOT NULL,
+              `maxAttempts` INTEGER NOT NULL,
+              `nextRetryAtMillis` INTEGER NOT NULL,
+              `lastError` TEXT NOT NULL,
+              `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_pending_webhook_retries_nextRetryAtMillis` ON `pending_webhook_retries` (`nextRetryAtMillis`)"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       val safeContext = context.applicationContext ?: context
       return INSTANCE
@@ -290,6 +344,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_5_6,
                 MIGRATION_6_7,
                 MIGRATION_7_8,
+                MIGRATION_8_9,
+                MIGRATION_9_10,
               )
               .fallbackToDestructiveMigration(dropAllTables = true)
               .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)

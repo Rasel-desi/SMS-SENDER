@@ -134,6 +134,7 @@ fun SmsForwardScreen(
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
   onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
+  onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
   onRequestSimPermission: () -> Unit = {},
   onRequestNotificationAccess: () -> Unit = {},
   modifier: Modifier = Modifier,
@@ -190,6 +191,7 @@ fun SmsForwardScreen(
           onToggleMonitorSim1 = onToggleMonitorSim1,
           onToggleMonitorSim2 = onToggleMonitorSim2,
           onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
+          onToggleWebhookAutoRetry = onToggleWebhookAutoRetry,
           onRequestSimPermission = onRequestSimPermission,
           onRequestNotificationAccess = onRequestNotificationAccess,
         )
@@ -598,6 +600,7 @@ private fun IncomingSmsCard(
   val isSent =
     sms.sendStatus == SmsSendStatus.SENT_WHATSAPP ||
       sms.sendStatus == SmsSendStatus.SENT_SMS ||
+      sms.sendStatus == SmsSendStatus.SENT_WEBHOOK ||
       sms.sendStatus == SmsSendStatus.SENT_BOTH ||
       sms.sendStatus == SmsSendStatus.SENT_AUTO
 
@@ -605,6 +608,7 @@ private fun IncomingSmsCard(
     when (sms.sendStatus) {
       SmsSendStatus.SENT_WHATSAPP,
       SmsSendStatus.SENT_SMS,
+      SmsSendStatus.SENT_WEBHOOK,
       SmsSendStatus.SENT_BOTH,
       SmsSendStatus.SENT_AUTO -> StatusSuccess
       SmsSendStatus.OPENED_WHATSAPP,
@@ -619,6 +623,7 @@ private fun IncomingSmsCard(
     when (sms.sendStatus) {
       SmsSendStatus.SENT_WHATSAPP,
       SmsSendStatus.SENT_SMS,
+      SmsSendStatus.SENT_WEBHOOK,
       SmsSendStatus.SENT_BOTH,
       SmsSendStatus.SENT_AUTO -> Icons.Rounded.CheckCircle
       SmsSendStatus.OPENED_WHATSAPP,
@@ -852,6 +857,7 @@ private fun SimQuickMonitorCard(
   onToggleMonitorSim1: (Boolean) -> Unit,
   onToggleMonitorSim2: (Boolean) -> Unit,
   onToggleMonitorWhatsApp: (Boolean) -> Unit,
+  onToggleWebhookAutoRetry: (Boolean) -> Unit,
   onRequestSimPermission: () -> Unit,
   onRequestNotificationAccess: () -> Unit,
 ) {
@@ -1051,6 +1057,65 @@ private fun SimQuickMonitorCard(
         }
       }
 
+      Surface(
+        onClick = { onToggleWebhookAutoRetry(!uiState.webhookAutoRetry) },
+        shape = MaterialTheme.shapes.small,
+        color =
+          if (uiState.webhookAutoRetry) MaterialTheme.colorScheme.secondaryContainer
+          else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        modifier =
+          Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("sms_quick_webhook_retry_btn"),
+      ) {
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = AppIcons.Public,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.primary,
+              modifier = Modifier.size(18.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = strings.webhookAutoRetryTitle,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text =
+                  if (uiState.pendingWebhookRetries.isNotEmpty()) {
+                    String.format(
+                      strings.webhookPendingRetriesFormat,
+                      uiState.pendingWebhookRetries.size,
+                    )
+                  } else if (uiState.webhookAutoRetry) {
+                    strings.webhookAutoRetryEnabledDesc
+                  } else {
+                    strings.webhookAutoRetryDisabledDesc
+                  },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+          }
+          Switch(
+            checked = uiState.webhookAutoRetry,
+            onCheckedChange = null,
+          )
+        }
+      }
+
       if (!uiState.monitorSim1 && !uiState.monitorSim2 && !uiState.monitorWhatsApp) {
         Text(
           text = strings.simMonitoringAllPausedHint,
@@ -1139,6 +1204,7 @@ private fun SmsRuleCard(
                       listOfNotNull(
                         rule.targetPhone.takeIf { it.isNotBlank() }?.let { PhoneUtils.formatDisplay(it) },
                         rule.targetEmail.takeIf { it.isNotBlank() },
+                        rule.targetWebhookUrl.takeIf { it.isNotBlank() },
                       ).joinToString(" • ")
                     }
                 "${rule.targetName} • $destinationSummary"
@@ -1167,10 +1233,13 @@ private fun SmsRuleCard(
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
         rule.enabledChannels().forEach { channel ->
+          val isHighlighted =
+            channel == com.example.data.ForwardChannel.SMS ||
+              channel == com.example.data.ForwardChannel.WEBHOOK
           Surface(
             shape = MaterialTheme.shapes.small,
             color =
-              if (channel == com.example.data.ForwardChannel.SMS) {
+              if (isHighlighted) {
                 MaterialTheme.colorScheme.tertiaryContainer
               } else {
                 MaterialTheme.colorScheme.primaryContainer
@@ -1180,7 +1249,7 @@ private fun SmsRuleCard(
               text = strings.forwardChannelLabel(channel),
               style = MaterialTheme.typography.labelSmall,
               color =
-                if (channel == com.example.data.ForwardChannel.SMS) {
+                if (isHighlighted) {
                   MaterialTheme.colorScheme.onTertiaryContainer
                 } else {
                   MaterialTheme.colorScheme.onPrimaryContainer

@@ -24,24 +24,36 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Restore fallback debug keystore cache
+        uses: actions/cache@v4
+        with:
+          path: debug.keystore
+          key: sms-sender-debug-keystore-v1
+          restore-keys: |
+            sms-sender-debug-keystore-
+
       - name: Prepare debug keystore and Android SDK licenses
+        env:
+          DEBUG_KEYSTORE_BASE64_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v -keystore debug.keystore \
-                -storepass android -alias androiddebugkey -keypass android \
-                -keyalg RSA -keysize 2048 -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
-            fi
+          if [ -n "$DEBUG_KEYSTORE_BASE64_SECRET" ]; then
+            echo "$DEBUG_KEYSTORE_BASE64_SECRET" | tr -d '\n' | base64 -d > debug.keystore
+          elif [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          elif [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v -keystore debug.keystore \
+              -storepass android -alias androiddebugkey -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
           if [ -d "$ANDROID_HOME/cmdline-tools/latest/bin" ]; then
             yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
           fi
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug
+        run: |
+          VERSION_CODE=$((${{ github.run_number }} + 10))
+          gradle :app:assembleDebug -PappVersionCode="$VERSION_CODE" -PappVersionName="1.${{ github.run_number }}"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

@@ -203,3 +203,31 @@ interface IncomingSmsDao {
   @Query("DELETE FROM incoming_sms")
   suspend fun clearAll()
 }
+
+@Dao
+interface PendingWebhookRetryDao {
+  @Query("SELECT * FROM pending_webhook_retries ORDER BY nextRetryAtMillis ASC")
+  fun observeAll(): Flow<List<PendingWebhookRetryEntity>>
+
+  @Query("SELECT * FROM pending_webhook_retries ORDER BY nextRetryAtMillis ASC")
+  suspend fun getAll(): List<PendingWebhookRetryEntity>
+
+  @Query(
+    "SELECT * FROM pending_webhook_retries WHERE nextRetryAtMillis <= :nowMillis ORDER BY nextRetryAtMillis ASC"
+  )
+  suspend fun getDueRetries(nowMillis: Long): List<PendingWebhookRetryEntity>
+
+  @Query("SELECT MIN(nextRetryAtMillis) FROM pending_webhook_retries")
+  suspend fun getEarliestNextRetryTime(): Long?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insert(retry: PendingWebhookRetryEntity): Long
+
+  @Update suspend fun update(retry: PendingWebhookRetryEntity)
+
+  @Query("DELETE FROM pending_webhook_retries WHERE id = :id")
+  suspend fun deleteById(id: Long)
+
+  @Query("DELETE FROM pending_webhook_retries")
+  suspend fun clearAll()
+}

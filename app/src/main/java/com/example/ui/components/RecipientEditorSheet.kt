@@ -54,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ContactGroupEntity
 import com.example.data.ForwardChannel
 import com.example.data.RecipientEntity
+import com.example.data.WebUrlUtils
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
@@ -77,6 +78,7 @@ fun RecipientEditorSheet(
     email: String,
     telegramHandle: String,
     messengerTarget: String,
+    webhookUrl: String,
     note: String,
     groupIds: Set<Long>,
   ) -> Unit,
@@ -117,6 +119,9 @@ fun RecipientEditorSheet(
   }
   var messengerTarget by remember(editingRecipient) {
     mutableStateOf(editingRecipient?.messengerTarget.orEmpty())
+  }
+  var webhookUrl by remember(editingRecipient) {
+    mutableStateOf(editingRecipient?.webhookUrl.orEmpty())
   }
   var note by remember(editingRecipient) {
     mutableStateOf(editingRecipient?.note.orEmpty())
@@ -312,6 +317,7 @@ fun RecipientEditorSheet(
               ForwardChannel.IMO,
               ForwardChannel.MESSENGER,
               ForwardChannel.TELEGRAM,
+              ForwardChannel.WEBHOOK,
             )
             .forEach { quickPlatform ->
               val selected = preferredPlatform == quickPlatform
@@ -385,6 +391,20 @@ fun RecipientEditorSheet(
       )
 
       OutlinedTextField(
+        value = webhookUrl,
+        onValueChange = {
+          webhookUrl = it
+          errorText = null
+        },
+        label = { Text(strings.targetWebhookLabel) },
+        placeholder = { Text(strings.targetWebhookHint) },
+        leadingIcon = { Icon(AppIcons.Public, contentDescription = null) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        modifier = Modifier.fillMaxWidth().testTag("recipient_webhook_input"),
+      )
+
+      OutlinedTextField(
         value = note,
         onValueChange = { note = it },
         label = { Text(strings.noteLabel) },
@@ -454,12 +474,16 @@ fun RecipientEditorSheet(
             val hasEmail = email.trim().let { it.contains("@") && it.contains(".") }
             val hasTelegramHandle = telegramHandle.trim().length >= 3
             val hasMessenger = messengerTarget.trim().length >= 3
+            val hasWebhook = WebUrlUtils.isValid(webhookUrl)
             when {
               displayName.isBlank() -> {
                 errorText = strings.validationMissingNameOrPhone
               }
               preferredPlatform == ForwardChannel.EMAIL && !hasEmail -> {
                 errorText = strings.validationMissingEmail
+              }
+              preferredPlatform == ForwardChannel.WEBHOOK && !hasWebhook -> {
+                errorText = strings.validationMissingWebhook
               }
               preferredPlatform == ForwardChannel.TELEGRAM && !hasPhone && !hasTelegramHandle -> {
                 errorText = strings.validationMissingNameOrPhone
@@ -471,7 +495,7 @@ fun RecipientEditorSheet(
                     strings.channelMessenger,
                   )
               }
-              !hasPhone && !hasEmail && !hasTelegramHandle && !hasMessenger -> {
+              !hasPhone && !hasEmail && !hasTelegramHandle && !hasMessenger && !hasWebhook -> {
                 errorText = strings.validationMissingNameOrPhone
               }
               else -> {
@@ -485,6 +509,7 @@ fun RecipientEditorSheet(
                   email,
                   telegramHandle,
                   messengerTarget,
+                  if (webhookUrl.isNotBlank()) WebUrlUtils.normalize(webhookUrl) else "",
                   note,
                   selectedGroupIds,
                 )

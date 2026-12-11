@@ -112,6 +112,66 @@ class MessageTriggerReceiver : BroadcastReceiver() {
           return@launch
         }
 
+        if (item.channel == ForwardChannel.WEBHOOK) {
+          val webUrl = item.targetWebhookUrl
+          val result =
+            WebLinkSender.send(
+              url = webUrl,
+              event = "scheduled_message",
+              sender = "SMS- Sender",
+              message = item.messageText,
+              rawBody = item.messageText,
+              source = "schedule",
+              recipientName = item.recipientName,
+              timestampMillis = now,
+            )
+          val queuedForRetry =
+            if (!result.success && com.example.data.WebUrlUtils.isValid(webUrl)) {
+              WebhookRetryScheduler.enqueueIfEnabled(
+                context = appContext,
+                repository = repo,
+                targetName = item.recipientName,
+                webhookUrl = webUrl,
+                event = "scheduled_message",
+                sender = "SMS- Sender",
+                message = item.messageText,
+                rawBody = item.messageText,
+                source = "schedule",
+                originalTimestampMillis = now,
+                errorDetail = result.detail,
+                scheduledMessageId = item.id,
+              )
+            } else {
+              false
+            }
+          val logDetail =
+            if (queuedForRetry) "${result.detail} (Auto-retry scheduled)"
+            else result.detail
+          if (item.repeatMode == RepeatMode.ONCE) {
+            repo.updateScheduledMessage(
+              item.copy(
+                status = if (result.success) ScheduleStatus.SENT else ScheduleStatus.FAILED,
+                isEnabled = false,
+                lastRunAt = now,
+              )
+            )
+          } else if (!result.success) {
+            repo.updateScheduledMessage(item.copy(status = ScheduleStatus.FAILED, lastRunAt = now))
+          }
+          repo.insertLog(
+            MessageLogEntity(
+              scheduledMessageId = item.id,
+              recipientName = "${item.recipientName} (Web Link)",
+              recipientPhone = webUrl,
+              messageText = item.messageText,
+              status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
+              detail = logDetail,
+              timestamp = now,
+            )
+          )
+          return@launch
+        }
+
         if (!MessagingChannelLauncher.isChannelAvailable(appContext, item.channel)) {
           repo.updateScheduledMessage(
             item.copy(
@@ -125,7 +185,11 @@ class MessageTriggerReceiver : BroadcastReceiver() {
               scheduledMessageId = item.id,
               recipientName = item.recipientName,
               recipientPhone =
-                if (item.channel == ForwardChannel.EMAIL) item.targetEmail else item.recipientPhone,
+                when (item.channel) {
+                  ForwardChannel.EMAIL -> item.targetEmail
+                  ForwardChannel.WEBHOOK -> item.targetWebhookUrl
+                  else -> item.recipientPhone
+                },
               messageText = item.messageText,
               status = LogStatus.FAILED,
               detail = "${item.channel.name} is not installed on this device",
