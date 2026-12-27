@@ -245,6 +245,10 @@ data class PendingWebhookRetryEntity(
   val simSlot: Int = 0,
   val source: String = "",
   val ruleName: String = "",
+  val pairingCode: String = "",
+  val profileName: String = "",
+  val extraHeadersRaw: String = "",
+  val customJsonTemplate: String = "",
   val originalTimestampMillis: Long = System.currentTimeMillis(),
   val incomingSmsId: Long = 0L,
   val scheduledMessageId: Long? = null,
@@ -252,5 +256,46 @@ data class PendingWebhookRetryEntity(
   val maxAttempts: Int = 5,
   val nextRetryAtMillis: Long = System.currentTimeMillis(),
   val lastError: String = "",
+  val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+  tableName = "extension_profiles",
+  indices = [Index(value = ["pairingCode"])],
+)
+data class ExtensionProfileEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val profileName: String,
+  val pairingCode: String,
+  val webhookUrl: String = "",
+  val simSlotFilter: SimSlotFilter = SimSlotFilter.ALL,
+  val senderFilter: String = "",
+  val keywordFilter: String = "",
+  val onlyOtpMessages: Boolean = true,
+  val isEnabled: Boolean = true,
+  val forwardedCount: Int = 0,
+  val lastForwardedAt: Long? = null,
+  val createdAt: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+  tableName = "webhook_endpoints",
+  indices = [Index(value = ["isEnabled"])],
+)
+data class WebhookEndpointEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val name: String,
+  val url: String,
+  val isEnabled: Boolean = true,
+  val simSlotFilter: SimSlotFilter = SimSlotFilter.ALL,
+  val senderFilter: String = "",
+  val keywordFilter: String = "",
+  val customHeadersRaw: String = "",
+  val customJsonTemplate: String = "",
+  val useGlobalHeaders: Boolean = true,
+  val forwardedCount: Int = 0,
+  val lastStatusCode: Int = 0,
+  val lastStatusDetail: String = "",
+  val lastForwardedAt: Long? = null,
   val createdAt: Long = System.currentTimeMillis(),
 )

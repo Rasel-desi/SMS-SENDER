@@ -9,6 +9,7 @@ import android.telephony.SmsManager
 import androidx.core.content.ContextCompat
 import com.example.data.AutoMessageRepository
 import com.example.data.ContactGroupEntity
+import com.example.data.ExtensionProfileEntity
 import com.example.data.ForwardChannel
 import com.example.data.IncomingSmsEntity
 import com.example.data.LogStatus
@@ -18,6 +19,7 @@ import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
 import com.example.data.SmsSendStatus
 import com.example.data.WebUrlUtils
+import com.example.data.WebhookEndpointEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -251,6 +253,318 @@ object SmsForwarder {
     }
 
     return true
+  }
+
+  fun matchesExtensionProfile(
+    profile: ExtensionProfileEntity,
+    sender: String,
+    body: String,
+    simSlotIndex: Int = 0,
+  ): Boolean {
+    if (!profile.isEnabled) return false
+    if (profile.pairingCode.isBlank()) return false
+
+    when (profile.simSlotFilter) {
+      SimSlotFilter.ALL -> if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
+      SimSlotFilter.SIM_1 -> if (simSlotIndex != 1) return false
+      SimSlotFilter.SIM_2 -> if (simSlotIndex != 2) return false
+      SimSlotFilter.WHATSAPP -> if (!SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
+    }
+
+    if (profile.onlyOtpMessages && WebLinkSender.extractOtpCode(body).isBlank()) {
+      return false
+    }
+
+    val senderFilter = profile.senderFilter.trim()
+    if (senderFilter.isNotEmpty()) {
+      val tokens = senderFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val cleanSender = sender.filter { it.isLetterOrDigit() }.lowercase()
+      val matchedSender =
+        tokens.any { token ->
+          val cleanToken = token.filter { it.isLetterOrDigit() }.lowercase()
+          sender.contains(token, ignoreCase = true) ||
+            (cleanToken.isNotEmpty() && cleanSender.contains(cleanToken))
+        }
+      if (!matchedSender) return false
+    }
+
+    val keywordFilter = profile.keywordFilter.trim()
+    if (keywordFilter.isNotEmpty()) {
+      val keywords = keywordFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val matchedKeyword = keywords.any { kw -> body.contains(kw, ignoreCase = true) }
+      if (!matchedKeyword) return false
+    }
+
+    return true
+  }
+
+  fun profileSpecificityScore(profile: ExtensionProfileEntity): Int {
+    var score = 0
+    if (profile.keywordFilter.isNotBlank()) score += 4
+    if (profile.senderFilter.isNotBlank()) score += 2
+    if (profile.simSlotFilter != SimSlotFilter.ALL) score += 1
+    return score
+  }
+
+  fun selectMatchingExtensionProfiles(
+    profiles: List<ExtensionProfileEntity>,
+    sender: String,
+    body: String,
+    simSlotIndex: Int = 0,
+  ): List<ExtensionProfileEntity> {
+    val candidates =
+      profiles.filter { profile -> matchesExtensionProfile(profile, sender, body, simSlotIndex) }
+    if (candidates.size <= 1) return candidates
+    val maxScore = candidates.maxOf { profileSpecificityScore(it) }
+    return candidates.filter { profileSpecificityScore(it) == maxScore }
+  }
+
+  fun resolveProfileWebhookUrl(
+    profile: ExtensionProfileEntity,
+    defaultServerUrl: String,
+  ): String {
+    val rawUrl = profile.webhookUrl.trim().ifBlank { defaultServerUrl.trim() }
+    return WebLinkSender.resolveTargetUrl(
+      rawUrl = rawUrl,
+      pairingCode = profile.pairingCode,
+      profileName = profile.profileName,
+    )
+  }
+
+  fun matchesWebhookEndpoint(
+    endpoint: WebhookEndpointEntity,
+    sender: String,
+    body: String,
+    simSlotIndex: Int = 0,
+  ): Boolean {
+    if (!endpoint.isEnabled) return false
+    if (!WebUrlUtils.isValid(endpoint.url)) return false
+
+    when (endpoint.simSlotFilter) {
+      SimSlotFilter.ALL -> if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
+      SimSlotFilter.SIM_1 -> if (simSlotIndex != 1) return false
+      SimSlotFilter.SIM_2 -> if (simSlotIndex != 2) return false
+      SimSlotFilter.WHATSAPP -> if (!SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
+    }
+
+    val senderFilter = endpoint.senderFilter.trim()
+    if (senderFilter.isNotEmpty()) {
+      val tokens = senderFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val cleanSender = sender.filter { it.isLetterOrDigit() }.lowercase()
+      val matchedSender =
+        tokens.any { token ->
+          val cleanToken = token.filter { it.isLetterOrDigit() }.lowercase()
+          sender.contains(token, ignoreCase = true) ||
+            (cleanToken.isNotEmpty() && cleanSender.contains(cleanToken))
+        }
+      if (!matchedSender) return false
+    }
+
+    val keywordFilter = endpoint.keywordFilter.trim()
+    if (keywordFilter.isNotEmpty()) {
+      val keywords = keywordFilter.split(",").map { it.trim() }.filter { it.isNotEmpty() }
+      val matchedKeyword = keywords.any { kw -> body.contains(kw, ignoreCase = true) }
+      if (!matchedKeyword) return false
+    }
+
+    return true
+  }
+
+  suspend fun forwardToWebhookEndpoints(
+    context: Context,
+    repository: AutoMessageRepository,
+    sender: String,
+    body: String,
+    matchingEndpoints: List<WebhookEndpointEntity>,
+    incomingSmsId: Long = 0L,
+    simSlotIndex: Int = 0,
+    updateIncomingSmsStatus: Boolean = true,
+  ): Pair<Int, Int> {
+    if (matchingEndpoints.isEmpty()) return 0 to 0
+    val globalConfig = repository.getWebhookRequestConfig()
+    val sourceType =
+      if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "whatsapp" else "sms"
+    val now = System.currentTimeMillis()
+    var sentCount = 0
+    var failedCount = 0
+    val errors = mutableListOf<String>()
+
+    matchingEndpoints.forEachIndexed { idx, endpoint ->
+      val normalizedUrl = WebUrlUtils.normalize(endpoint.url)
+      val effectiveConfig =
+        WebLinkSender.mergeRequestConfig(
+          globalConfig = globalConfig,
+          extraHeadersRaw = endpoint.customHeadersRaw,
+          customJsonTemplate = endpoint.customJsonTemplate,
+          useGlobalHeaders = endpoint.useGlobalHeaders,
+        )
+      val targetLabel = endpoint.name.ifBlank { normalizedUrl }
+      val result =
+        WebLinkSender.send(
+          url = normalizedUrl,
+          event = "webhook_sms_forward",
+          sender = sender,
+          message = body,
+          rawBody = body,
+          simSlot = simSlotIndex,
+          source = sourceType,
+          recipientName = targetLabel,
+          ruleName = endpoint.name,
+          timestampMillis = now + idx,
+          config = effectiveConfig,
+        )
+
+      val queued =
+        if (!result.success) {
+          WebhookRetryScheduler.enqueueIfEnabled(
+            context = context,
+            repository = repository,
+            targetName = targetLabel,
+            webhookUrl = normalizedUrl,
+            event = "webhook_sms_forward",
+            sender = sender,
+            message = body,
+            rawBody = body,
+            simSlot = simSlotIndex,
+            source = sourceType,
+            ruleName = endpoint.name,
+            originalTimestampMillis = now + idx,
+            errorDetail = result.detail,
+            incomingSmsId = incomingSmsId,
+            extraHeadersRaw = endpoint.customHeadersRaw,
+            customJsonTemplate = endpoint.customJsonTemplate,
+          )
+        } else {
+          false
+        }
+
+      val detailText =
+        if (result.success) result.detail
+        else if (queued) "${result.detail} (Auto-retry scheduled)"
+        else result.detail
+
+      repository.recordWebhookEndpointDelivery(
+        id = endpoint.id,
+        statusCode = result.statusCode,
+        statusDetail = detailText,
+        incrementCount = result.success,
+        timestamp = now + idx,
+      )
+
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "$targetLabel (Webhook)",
+          recipientPhone = normalizedUrl,
+          messageText = body,
+          status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
+          detail = detailText,
+          timestamp = now + idx,
+        )
+      )
+
+      if (result.success) {
+        sentCount++
+      } else {
+        failedCount++
+        errors += "$targetLabel: $detailText"
+      }
+    }
+
+    if (updateIncomingSmsStatus && incomingSmsId > 0L) {
+      val firstEndpoint = matchingEndpoints.first()
+      val status = if (sentCount > 0) SmsSendStatus.SENT_WEBHOOK else SmsSendStatus.FAILED
+      val detail =
+        if (sentCount > 0) {
+          if (matchingEndpoints.size == 1) "POST sent to ${firstEndpoint.name}"
+          else "POST sent to $sentCount/${matchingEndpoints.size} webhook endpoints"
+        } else {
+          errors.joinToString("; ")
+        }
+      repository.updateIncomingSmsStatus(
+        id = incomingSmsId,
+        status = status,
+        detail = detail,
+        targetName = firstEndpoint.name,
+        targetPhone = WebUrlUtils.normalize(firstEndpoint.url),
+        updatedAt = now,
+      )
+    }
+
+    return sentCount to failedCount
+  }
+
+  suspend fun forwardToExtensionProfiles(
+    context: Context,
+    repository: AutoMessageRepository,
+    sender: String,
+    body: String,
+    matchingProfiles: List<ExtensionProfileEntity>,
+    incomingSmsId: Long = 0L,
+    simSlotIndex: Int = 0,
+    updateIncomingSmsStatus: Boolean = true,
+  ): Pair<Int, Int> {
+    if (matchingProfiles.isEmpty()) return 0 to 0
+    val defaultServerUrl = repository.getDefaultExtensionWebhookUrl()
+    val sourceType =
+      if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "whatsapp" else "sms"
+    val now = System.currentTimeMillis()
+    var sentCount = 0
+    var failedCount = 0
+    val errors = mutableListOf<String>()
+
+    matchingProfiles.forEachIndexed { idx, profile ->
+      val rawUrl = profile.webhookUrl.trim().ifBlank { defaultServerUrl.trim() }
+      val targetLabel = "${profile.profileName} [${profile.pairingCode.trim()}]"
+      val res =
+        forwardOverWebhook(
+          context = context,
+          repository = repository,
+          targetName = targetLabel,
+          webhookUrl = rawUrl,
+          event = "extension_otp",
+          sender = sender,
+          formattedText = body,
+          rawBody = body,
+          simSlot = simSlotIndex,
+          source = sourceType,
+          ruleName = profile.profileName,
+          timestamp = now + idx,
+          incomingSmsId = if (updateIncomingSmsStatus) incomingSmsId else 0L,
+          pairingCode = profile.pairingCode,
+          profileName = profile.profileName,
+        )
+      if (res.first) {
+        sentCount++
+        repository.markExtensionProfileForwarded(profile.id, now + idx)
+      } else {
+        failedCount++
+        if (res.second.isNotBlank()) errors += "$targetLabel: ${res.second}"
+      }
+    }
+
+    if (updateIncomingSmsStatus && incomingSmsId > 0L) {
+      val profileLabels =
+        matchingProfiles.joinToString(", ") { "${it.profileName} [${it.pairingCode.trim()}]" }
+      val firstResolvedUrl =
+        resolveProfileWebhookUrl(matchingProfiles.first(), defaultServerUrl)
+      val status = if (sentCount > 0) SmsSendStatus.SENT_WEBHOOK else SmsSendStatus.FAILED
+      val detail =
+        if (sentCount > 0) {
+          "OTP routed to $profileLabels"
+        } else {
+          errors.joinToString("; ").ifBlank { "Extension profile send failed" }
+        }
+      repository.updateIncomingSmsStatus(
+        id = incomingSmsId,
+        status = status,
+        detail = detail,
+        targetName = profileLabels,
+        targetPhone = firstResolvedUrl,
+        updatedAt = System.currentTimeMillis(),
+      )
+    }
+
+    return sentCount to failedCount
   }
 
   fun formatForwardedBody(
@@ -620,8 +934,15 @@ object SmsForwarder {
     timestamp: Long,
     incomingSmsId: Long = 0L,
     scheduledMessageId: Long? = null,
+    pairingCode: String = "",
+    profileName: String = "",
   ): Pair<Boolean, String> {
-    val normalizedUrl = WebUrlUtils.normalize(webhookUrl)
+    val normalizedUrl =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = webhookUrl,
+        pairingCode = pairingCode,
+        profileName = profileName,
+      )
     if (!WebUrlUtils.isValid(normalizedUrl)) {
       val msg = "Invalid or missing Web Link URL"
       repository.insertLog(
@@ -637,6 +958,7 @@ object SmsForwarder {
       return false to msg
     }
 
+    val webhookConfig = repository.getWebhookRequestConfig()
     val result =
       WebLinkSender.send(
         url = normalizedUrl,
@@ -648,7 +970,10 @@ object SmsForwarder {
         source = source,
         recipientName = targetName,
         ruleName = ruleName,
+        pairingCode = pairingCode,
+        profileName = profileName,
         timestampMillis = timestamp,
+        config = webhookConfig,
       )
 
     val queued =
@@ -669,6 +994,8 @@ object SmsForwarder {
           errorDetail = result.detail,
           incomingSmsId = incomingSmsId,
           scheduledMessageId = scheduledMessageId,
+          pairingCode = pairingCode,
+          profileName = profileName,
         )
       } else {
         false

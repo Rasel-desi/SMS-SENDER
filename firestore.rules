@@ -1,0 +1,310 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core helpers
+    function isAuthenticated() {
+      return request.auth != null && request.auth.uid != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isStringLen(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidAppType(val) {
+      return val is string && val in ['WHATSAPP', 'WHATSAPP_BUSINESS'];
+    }
+
+    function isValidSimSlotFilter(val) {
+      return val is string && val in ['ALL', 'SIM_1', 'SIM_2', 'WHATSAPP'];
+    }
+
+    function isValidPlatform(val) {
+      return val is string && val in [
+        'WHATSAPP',
+        'WHATSAPP_BUSINESS',
+        'SMS',
+        'IMO',
+        'TELEGRAM',
+        'MESSENGER',
+        'VIBER',
+        'EMAIL',
+        'WEBHOOK'
+      ];
+    }
+
+    function isValidUserProfile(userId) {
+      return incoming().keys().hasOnly([
+          'userId',
+          'displayName',
+          'email',
+          'defaultExtensionWebhookUrl',
+          'updateCheckUrl',
+          'defaultCountryCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().userId == userId
+        && isStringLen(incoming().userId, 1, 128)
+        && isStringLen(incoming().displayName, 0, 120)
+        && isStringLen(incoming().email, 0, 180)
+        && isStringLen(incoming().defaultExtensionWebhookUrl, 0, 500)
+        && isStringLen(incoming().updateCheckUrl, 0, 500)
+        && isStringLen(incoming().defaultCountryCode, 1, 6)
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+    }
+
+    function isValidCloudRule(userId) {
+      return incoming().keys().hasOnly([
+          'userId',
+          'ruleName',
+          'targetName',
+          'targetPhone',
+          'appType',
+          'forwardToWhatsApp',
+          'forwardViaSms',
+          'forwardViaImo',
+          'forwardViaTelegram',
+          'forwardViaMessenger',
+          'forwardViaViber',
+          'forwardViaEmail',
+          'forwardViaWebhook',
+          'whatsAppPhone',
+          'smsPhone',
+          'imoPhone',
+          'telegramPhone',
+          'messengerTarget',
+          'viberPhone',
+          'targetEmail',
+          'targetWebhookUrl',
+          'telegramHandle',
+          'senderFilter',
+          'keywordFilter',
+          'simSlotFilter',
+          'includeSenderHeader',
+          'autoTapEnabled',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().userId == userId
+        && isStringLen(incoming().ruleName, 1, 120)
+        && isStringLen(incoming().targetName, 0, 120)
+        && isStringLen(incoming().targetPhone, 0, 40)
+        && isValidAppType(incoming().appType)
+        && incoming().forwardToWhatsApp is bool
+        && incoming().forwardViaSms is bool
+        && incoming().forwardViaImo is bool
+        && incoming().forwardViaTelegram is bool
+        && incoming().forwardViaMessenger is bool
+        && incoming().forwardViaViber is bool
+        && incoming().forwardViaEmail is bool
+        && incoming().forwardViaWebhook is bool
+        && isStringLen(incoming().whatsAppPhone, 0, 40)
+        && isStringLen(incoming().smsPhone, 0, 40)
+        && isStringLen(incoming().imoPhone, 0, 40)
+        && isStringLen(incoming().telegramPhone, 0, 40)
+        && isStringLen(incoming().messengerTarget, 0, 120)
+        && isStringLen(incoming().viberPhone, 0, 40)
+        && isStringLen(incoming().targetEmail, 0, 180)
+        && isStringLen(incoming().targetWebhookUrl, 0, 500)
+        && isStringLen(incoming().telegramHandle, 0, 100)
+        && isStringLen(incoming().senderFilter, 0, 250)
+        && isStringLen(incoming().keywordFilter, 0, 250)
+        && isValidSimSlotFilter(incoming().simSlotFilter)
+        && incoming().includeSenderHeader is bool
+        && incoming().autoTapEnabled is bool
+        && incoming().enabled is bool
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+    }
+
+    function isValidExtensionProfile(userId) {
+      return incoming().keys().hasOnly([
+          'userId',
+          'profileName',
+          'pairingCode',
+          'webhookUrl',
+          'simSlotFilter',
+          'senderFilter',
+          'keywordFilter',
+          'onlyOtpMessages',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().userId == userId
+        && isStringLen(incoming().profileName, 1, 120)
+        && isStringLen(incoming().pairingCode, 1, 80)
+        && isStringLen(incoming().webhookUrl, 0, 500)
+        && isValidSimSlotFilter(incoming().simSlotFilter)
+        && isStringLen(incoming().senderFilter, 0, 250)
+        && isStringLen(incoming().keywordFilter, 0, 250)
+        && incoming().onlyOtpMessages is bool
+        && incoming().enabled is bool
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+    }
+
+    function isValidCloudContact(userId) {
+      return incoming().keys().hasOnly([
+          'userId',
+          'displayName',
+          'phoneDigits',
+          'preferredPlatform',
+          'appType',
+          'email',
+          'telegramHandle',
+          'messengerTarget',
+          'webhookUrl',
+          'note',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().userId == userId
+        && isStringLen(incoming().displayName, 1, 120)
+        && isStringLen(incoming().phoneDigits, 0, 40)
+        && isValidPlatform(incoming().preferredPlatform)
+        && isValidAppType(incoming().appType)
+        && isStringLen(incoming().email, 0, 180)
+        && isStringLen(incoming().telegramHandle, 0, 100)
+        && isStringLen(incoming().messengerTarget, 0, 120)
+        && isStringLen(incoming().webhookUrl, 0, 500)
+        && isStringLen(incoming().note, 0, 300)
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId) && isValidId(userId) && isValidUserProfile(userId);
+      allow update: if isOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(userId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'defaultExtensionWebhookUrl',
+          'updateCheckUrl',
+          'defaultCountryCode',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId);
+
+      match /cloud_rules/{ruleId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(ruleId) && isValidCloudRule(userId);
+        allow update: if isOwner(userId)
+          && isValidId(ruleId)
+          && isValidCloudRule(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'ruleName',
+            'targetName',
+            'targetPhone',
+            'appType',
+            'forwardToWhatsApp',
+            'forwardViaSms',
+            'forwardViaImo',
+            'forwardViaTelegram',
+            'forwardViaMessenger',
+            'forwardViaViber',
+            'forwardViaEmail',
+            'forwardViaWebhook',
+            'whatsAppPhone',
+            'smsPhone',
+            'imoPhone',
+            'telegramPhone',
+            'messengerTarget',
+            'viberPhone',
+            'targetEmail',
+            'targetWebhookUrl',
+            'telegramHandle',
+            'senderFilter',
+            'keywordFilter',
+            'simSlotFilter',
+            'includeSenderHeader',
+            'autoTapEnabled',
+            'enabled',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /extension_profiles/{profileId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(profileId) && isValidExtensionProfile(userId);
+        allow update: if isOwner(userId)
+          && isValidId(profileId)
+          && isValidExtensionProfile(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'profileName',
+            'pairingCode',
+            'webhookUrl',
+            'simSlotFilter',
+            'senderFilter',
+            'keywordFilter',
+            'onlyOtpMessages',
+            'enabled',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /cloud_contacts/{contactId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(contactId) && isValidCloudContact(userId);
+        allow update: if isOwner(userId)
+          && isValidId(contactId)
+          && isValidCloudContact(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName',
+            'phoneDigits',
+            'preferredPlatform',
+            'appType',
+            'email',
+            'telegramHandle',
+            'messengerTarget',
+            'webhookUrl',
+            'note',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+      }
+    }
+  }
+}

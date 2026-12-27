@@ -7,6 +7,9 @@ import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.BartaAutoApplication
+import com.example.BuildConfig
+import com.example.automation.AppUpdateManager
+import com.example.automation.AutomationDemoRunner
 import com.example.automation.AutoSendStateManager
 import com.example.automation.MessageAlarmScheduler
 import com.example.automation.MessagingChannelLauncher
@@ -17,9 +20,15 @@ import com.example.automation.WebLinkSender
 import com.example.automation.WebhookRetryScheduler
 import com.example.automation.WhatsAppLauncher
 import com.example.data.AppLanguage
+import com.example.data.AppThemeMode
+import com.example.data.AppUpdateInfo
+import com.example.data.AppUpdateState
 import com.example.data.AutoMessageRepository
 import com.example.data.ContactGroupEntity
 import com.example.data.ContactGroupMemberCrossRef
+import com.example.data.DemoTestReport
+import com.example.data.DeveloperInfo
+import com.example.data.ExtensionProfileEntity
 import com.example.data.ForwardChannel
 import com.example.data.IncomingSmsEntity
 import com.example.data.LogStatus
@@ -33,6 +42,9 @@ import com.example.data.ScheduledMessageEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
 import com.example.data.WebUrlUtils
+import com.example.data.WebhookEndpointEntity
+import com.example.data.WebhookRequestConfig
+import com.example.data.WebhookTestState
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -110,12 +122,30 @@ data class MainUiState(
   val monitorWhatsApp: Boolean = true,
   val webhookAutoRetry: Boolean = true,
   val pendingWebhookRetries: List<PendingWebhookRetryEntity> = emptyList(),
+  val webhookRequestConfig: WebhookRequestConfig = WebhookRequestConfig(),
+  val webhookEndpoints: List<WebhookEndpointEntity> = emptyList(),
+  val webhookTestState: WebhookTestState = WebhookTestState.Idle,
+  val extensionProfiles: List<ExtensionProfileEntity> = emptyList(),
+  val defaultExtensionWebhookUrl: String = "",
+  val updateCheckUrl: String = "",
+  val autoCheckUpdates: Boolean = true,
+  val appUpdateState: AppUpdateState = AppUpdateState.Idle,
+  val developerInfo: DeveloperInfo = DeveloperInfo(),
+  val themeMode: AppThemeMode = AppThemeMode.LIGHT,
+  val lastDemoTestReport: DemoTestReport? = null,
+  val demoSessionEmail: String = "",
 ) {
   val strings: AppStrings
     get() = AppStrings.forLanguage(language)
 
+  val activeExtensionProfileCount: Int
+    get() = extensionProfiles.count { it.isEnabled }
+
+  val activeWebhookEndpointCount: Int
+    get() = webhookEndpoints.count { it.isEnabled }
+
   val activeRuleCount: Int
-    get() = schedules.count { it.isEnabled } + smsRules.count { it.isEnabled }
+    get() = schedules.count { it.isEnabled } + smsRules.count { it.isEnabled } + activeExtensionProfileCount
 
   val autoSentCount: Int
     get() =
@@ -139,7 +169,38 @@ private data class PrefsSnapshot(
   val monitorSim2: Boolean,
   val monitorWhatsApp: Boolean,
   val webhookAutoRetry: Boolean,
+  val webhookRequestConfig: WebhookRequestConfig,
+  val defaultExtensionWebhookUrl: String,
+  val updateCheckUrl: String,
+  val autoCheckUpdates: Boolean,
+  val appUpdateState: AppUpdateState,
+  val developerInfo: DeveloperInfo,
+  val themeMode: AppThemeMode,
+  val lastDemoTestReport: DemoTestReport?,
+  val demoSessionEmail: String,
+  val webhookTestState: WebhookTestState,
 )
+
+private data class UpdateAndDevBundle(
+  val updateCheckUrl: String,
+  val autoCheckUpdates: Boolean,
+  val appUpdateState: AppUpdateState,
+  val developerInfo: DeveloperInfo,
+  val themeMode: AppThemeMode,
+  val lastDemoTestReport: DemoTestReport?,
+  val demoSessionEmail: String,
+  val webhookTestState: WebhookTestState,
+)
+
+const val DEFAULT_DEMO_EMAIL = "demo@smssender.app"
+
+private val DEMO_EMAIL_REGEX =
+  Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9-]+\\.[A-Za-z0-9.-]{2,}$")
+
+fun isValidDemoEmail(email: String): Boolean {
+  val trimmed = email.trim()
+  return trimmed.length in 5..120 && DEMO_EMAIL_REGEX.matches(trimmed)
+}
 
 private val knownChannelLabels =
   listOf(
@@ -273,6 +334,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   private val readinessFlow = MutableStateFlow(SystemReadiness())
   private val filterFlow = MutableStateFlow(ScheduleFilter.ALL)
+  private val appUpdateStateFlow = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
+  private val lastDemoTestReportFlow = MutableStateFlow<DemoTestReport?>(null)
+  private val webhookTestStateFlow = MutableStateFlow<WebhookTestState>(WebhookTestState.Idle)
+  private var didAutoCheckUpdates = false
+
+  private val updateAndDevFlow =
+    combine(
+      repository.updateCheckUrl,
+      repository.autoCheckUpdates,
+      appUpdateStateFlow,
+      repository.developerInfo,
+      combine(
+        repository.themeMode,
+        lastDemoTestReportFlow,
+        repository.demoSessionEmail,
+        webhookTestStateFlow,
+      ) { theme, demoReport, demoEmail, webhookTest ->
+        listOf(theme, demoReport, demoEmail, webhookTest)
+      },
+    ) { updateUrl, autoCheck, updateState, devInfo, extraBundle ->
+      UpdateAndDevBundle(
+        updateCheckUrl = updateUrl,
+        autoCheckUpdates = autoCheck,
+        appUpdateState = updateState,
+        developerInfo = devInfo,
+        themeMode = extraBundle[0] as AppThemeMode,
+        lastDemoTestReport = extraBundle[1] as DemoTestReport?,
+        demoSessionEmail = extraBundle[2] as String,
+        webhookTestState = extraBundle[3] as WebhookTestState,
+      )
+    }
 
   private val simMonitoringFlow =
     combine(
@@ -280,8 +372,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.monitorSim2,
       repository.monitorWhatsApp,
       repository.webhookAutoRetry,
-    ) { sim1, sim2, wa, webhookRetry ->
-      listOf(sim1, sim2, wa, webhookRetry)
+      combine(
+        repository.webhookRequestConfig,
+        repository.defaultExtensionWebhookUrl,
+        updateAndDevFlow,
+      ) { cfg, url, updateAndDev ->
+        Triple(cfg, url, updateAndDev)
+      },
+    ) { sim1, sim2, wa, webhookRetry, configTriple ->
+      Pair(listOf(sim1, sim2, wa, webhookRetry), configTriple)
     }
 
   private val prefsFlow =
@@ -290,19 +389,30 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.autoReturnAfterSend,
       repository.defaultCountryCode,
       readinessFlow,
-      combine(filterFlow, simMonitoringFlow) { filter, toggles -> filter to toggles },
-    ) { language, autoReturn, countryCode, readiness, filterAndToggles ->
-      val toggles = filterAndToggles.second
+      combine(filterFlow, simMonitoringFlow) { filter, simAndConfig -> filter to simAndConfig },
+    ) { language, autoReturn, countryCode, readiness, filterAndSimConfig ->
+      val toggles = filterAndSimConfig.second.first
+      val (webhookConfig, defaultExtUrl, updateAndDev) = filterAndSimConfig.second.second
       PrefsSnapshot(
         language = language,
         autoReturn = autoReturn,
         countryCode = countryCode,
         readiness = readiness,
-        filter = filterAndToggles.first,
+        filter = filterAndSimConfig.first,
         monitorSim1 = toggles[0],
         monitorSim2 = toggles[1],
         monitorWhatsApp = toggles[2],
         webhookAutoRetry = toggles[3],
+        webhookRequestConfig = webhookConfig,
+        defaultExtensionWebhookUrl = defaultExtUrl,
+        updateCheckUrl = updateAndDev.updateCheckUrl,
+        autoCheckUpdates = updateAndDev.autoCheckUpdates,
+        appUpdateState = updateAndDev.appUpdateState,
+        developerInfo = updateAndDev.developerInfo,
+        themeMode = updateAndDev.themeMode,
+        lastDemoTestReport = updateAndDev.lastDemoTestReport,
+        demoSessionEmail = updateAndDev.demoSessionEmail,
+        webhookTestState = updateAndDev.webhookTestState,
       )
     }
 
@@ -327,8 +437,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.incomingSmsList,
       repository.recentLogs,
       repository.pendingWebhookRetries,
-    ) { rules, incomingSms, logs, pendingRetries ->
-      listOf(rules, incomingSms, logs, pendingRetries)
+      combine(repository.extensionProfiles, repository.webhookEndpoints) { profiles, endpoints ->
+        profiles to endpoints
+      },
+    ) { rules, incomingSms, logs, pendingRetries, profilesAndEndpoints ->
+      listOf(
+        rules,
+        incomingSms,
+        logs,
+        pendingRetries,
+        profilesAndEndpoints.first,
+        profilesAndEndpoints.second,
+      )
     }
 
   @Suppress("UNCHECKED_CAST")
@@ -360,6 +480,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           incomingSmsList = smsAndLogs[1] as List<IncomingSmsEntity>,
           logs = smsAndLogs[2] as List<MessageLogEntity>,
           pendingWebhookRetries = smsAndLogs[3] as List<PendingWebhookRetryEntity>,
+          extensionProfiles = smsAndLogs[4] as List<ExtensionProfileEntity>,
+          webhookEndpoints = smsAndLogs[5] as List<WebhookEndpointEntity>,
           language = prefs.language,
           autoReturnAfterSend = prefs.autoReturn,
           defaultCountryCode = prefs.countryCode,
@@ -369,6 +491,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           monitorSim2 = prefs.monitorSim2,
           monitorWhatsApp = prefs.monitorWhatsApp,
           webhookAutoRetry = prefs.webhookAutoRetry,
+          webhookRequestConfig = prefs.webhookRequestConfig,
+          webhookTestState = prefs.webhookTestState,
+          defaultExtensionWebhookUrl = prefs.defaultExtensionWebhookUrl,
+          updateCheckUrl = prefs.updateCheckUrl,
+          autoCheckUpdates = prefs.autoCheckUpdates,
+          appUpdateState = prefs.appUpdateState,
+          developerInfo = prefs.developerInfo,
+          themeMode = prefs.themeMode,
+          lastDemoTestReport = prefs.lastDemoTestReport,
+          demoSessionEmail = prefs.demoSessionEmail,
         )
       }
       .stateIn(
@@ -387,6 +519,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       if (updated.isNetworkAvailable) {
         withContext(Dispatchers.IO) {
           WebhookRetryScheduler.processDueRetries(appContext, repository)
+        }
+        if (!didAutoCheckUpdates) {
+          val autoEnabled = repository.isAutoCheckUpdatesEnabled()
+          val effectiveUrl = repository.getEffectiveUpdateCheckUrl()
+          if (autoEnabled && effectiveUrl.isNotBlank()) {
+            didAutoCheckUpdates = true
+            checkForAppUpdate(manual = false)
+          }
         }
       }
     }
@@ -483,6 +623,267 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     viewModelScope.launch(Dispatchers.IO) {
       repository.clearPendingWebhookRetries()
       WebhookRetryScheduler.cancelAlarm(appContext)
+    }
+  }
+
+  fun saveWebhookRequestConfig(config: WebhookRequestConfig) {
+    val strings = uiState.value.strings
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.saveWebhookRequestConfig(config)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.webhookConfigSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun setDefaultExtensionWebhookUrl(url: String) {
+    val strings = uiState.value.strings
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.setDefaultExtensionWebhookUrl(url)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.extServerUrlSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun setAutoCheckUpdates(enabled: Boolean) {
+    viewModelScope.launch { repository.setAutoCheckUpdates(enabled) }
+  }
+
+  fun saveUpdateCheckUrl(rawUrl: String) {
+    val strings = uiState.value.strings
+    val normalized = AppUpdateManager.normalizeUpdateCheckUrl(rawUrl)
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.setUpdateCheckUrl(normalized)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.updateUrlSavedToast, Toast.LENGTH_SHORT).show()
+      }
+      if (normalized.isNotBlank()) {
+        checkForAppUpdate(manual = true, overrideUrl = normalized)
+      } else {
+        appUpdateStateFlow.value = AppUpdateState.Idle
+      }
+    }
+  }
+
+  fun checkForAppUpdate(manual: Boolean = true, overrideUrl: String? = null) {
+    val strings = uiState.value.strings
+    viewModelScope.launch {
+      val targetUrl =
+        overrideUrl?.takeIf { it.isNotBlank() } ?: repository.getEffectiveUpdateCheckUrl()
+      if (targetUrl.isBlank()) {
+        appUpdateStateFlow.value = AppUpdateState.NotConfigured
+        if (manual) {
+          Toast.makeText(appContext, strings.updateNotConfiguredToast, Toast.LENGTH_SHORT).show()
+        }
+        return@launch
+      }
+      if (!WebLinkSender.isNetworkAvailable(appContext)) {
+        val err = AppUpdateState.Error(strings.updateNoInternetError)
+        appUpdateStateFlow.value = err
+        if (manual) {
+          Toast.makeText(appContext, strings.updateNoInternetError, Toast.LENGTH_SHORT).show()
+        }
+        return@launch
+      }
+
+      appUpdateStateFlow.value = AppUpdateState.Checking
+      val result =
+        withContext(Dispatchers.IO) {
+          AppUpdateManager.checkForUpdate(
+            rawUpdateCheckUrl = targetUrl,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            currentVersionName = BuildConfig.VERSION_NAME,
+          )
+        }
+      appUpdateStateFlow.value = result
+      if (manual) {
+        val toastText =
+          when (result) {
+            is AppUpdateState.UpToDate -> strings.updateUpToDateToast
+            is AppUpdateState.UpdateAvailable ->
+              String.format(strings.updateFoundToastFormat, result.info.displayVersion)
+            is AppUpdateState.NotConfigured -> strings.updateNotConfiguredToast
+            is AppUpdateState.Error ->
+              String.format(strings.updateCheckFailedToastFormat, result.message)
+            else -> null
+          }
+        if (toastText != null) {
+          Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
+        }
+      }
+    }
+  }
+
+  fun openAppUpdateLink(info: AppUpdateInfo) {
+    val strings = uiState.value.strings
+    val opened = AppUpdateManager.openUpdateUrl(appContext, info.updateUrl)
+    if (!opened) {
+      Toast.makeText(appContext, strings.updateOpenLinkFailedToast, Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  fun saveDeveloperInfo(info: DeveloperInfo) {
+    val strings = uiState.value.strings
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.saveDeveloperInfo(info)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.developerInfoSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun toggleThemeMode() {
+    val nextMode =
+      if (uiState.value.themeMode == AppThemeMode.DARK) AppThemeMode.LIGHT else AppThemeMode.DARK
+    viewModelScope.launch { repository.setThemeMode(nextMode) }
+  }
+
+  fun runAutomationDemoTest(
+    sampleSender: String,
+    sampleMessage: String,
+    sampleSimSlot: Int,
+  ) {
+    val current = uiState.value
+    val strings = current.strings
+    viewModelScope.launch {
+      val freshReadiness = withContext(Dispatchers.IO) { readSystemReadiness() }
+      readinessFlow.update { freshReadiness }
+      val report =
+        AutomationDemoRunner.runDiagnostic(
+          sampleSender = sampleSender,
+          sampleMessage = sampleMessage,
+          sampleSimSlot = sampleSimSlot,
+          readiness = freshReadiness,
+          smsRules = current.smsRules,
+          extensionProfiles = current.extensionProfiles,
+          defaultExtensionWebhookUrl = current.defaultExtensionWebhookUrl,
+          webhookRequestConfig = current.webhookRequestConfig,
+          isBengali = current.language == AppLanguage.BENGALI,
+        )
+      lastDemoTestReportFlow.value = report
+      withContext(Dispatchers.IO) {
+        repository.insertLog(
+          MessageLogEntity(
+            recipientName = "Demo Test (${report.sampleSender})",
+            recipientPhone =
+              if (report.extractedOtp.isNotBlank()) "OTP: ${report.extractedOtp}" else "Diagnostic",
+            messageText = report.sampleMessage,
+            status = LogStatus.TRIGGERED,
+            detail =
+              String.format(
+                strings.demoTestResultSummaryFormat,
+                report.passedCount,
+                report.items.size,
+              ),
+          )
+        )
+      }
+      Toast.makeText(
+        appContext,
+        String.format(strings.demoTestCompletedToastFormat, report.passedCount, report.items.size),
+        Toast.LENGTH_SHORT,
+      ).show()
+    }
+  }
+
+  fun sendDemoTestNotification() {
+    val strings = uiState.value.strings
+    NotificationHelper.ensureChannel(appContext)
+    NotificationHelper.postDemoNotification(
+      context = appContext,
+      notificationId = 9051,
+      title = "${strings.appTitle} • ${strings.demoTestTitle}",
+      body = strings.demoTestNotifSentToast,
+    )
+    Toast.makeText(appContext, strings.demoTestNotifSentToast, Toast.LENGTH_SHORT).show()
+  }
+
+  fun saveExtensionProfile(
+    existingId: Long = 0L,
+    profileName: String,
+    pairingCode: String,
+    webhookUrl: String,
+    simSlotFilter: SimSlotFilter,
+    senderFilter: String,
+    keywordFilter: String,
+    onlyOtpMessages: Boolean,
+    existingForwardedCount: Int = 0,
+    existingLastForwardedAt: Long? = null,
+  ) {
+    val cleanName = profileName.trim()
+    val cleanCode = pairingCode.trim()
+    if (cleanName.isBlank() || cleanCode.isBlank()) return
+    val cleanUrl = if (webhookUrl.isNotBlank()) webhookUrl.trim() else ""
+    viewModelScope.launch {
+      repository.saveExtensionProfile(
+        ExtensionProfileEntity(
+          id = existingId,
+          profileName = cleanName,
+          pairingCode = cleanCode,
+          webhookUrl = cleanUrl,
+          simSlotFilter = simSlotFilter,
+          senderFilter = senderFilter.trim(),
+          keywordFilter = keywordFilter.trim(),
+          onlyOtpMessages = onlyOtpMessages,
+          isEnabled = true,
+          forwardedCount = existingForwardedCount,
+          lastForwardedAt = existingLastForwardedAt,
+        )
+      )
+    }
+  }
+
+  fun toggleExtensionProfileEnabled(profile: ExtensionProfileEntity, enabled: Boolean) {
+    viewModelScope.launch { repository.saveExtensionProfile(profile.copy(isEnabled = enabled)) }
+  }
+
+  fun deleteExtensionProfile(profile: ExtensionProfileEntity) {
+    viewModelScope.launch { repository.deleteExtensionProfile(profile.id) }
+  }
+
+  fun testExtensionProfileOtp(profile: ExtensionProfileEntity) {
+    val strings = uiState.value.strings
+    val defaultUrl = uiState.value.defaultExtensionWebhookUrl
+    val resolvedUrl = SmsForwarder.resolveProfileWebhookUrl(profile, defaultUrl)
+    if (!WebUrlUtils.isValid(resolvedUrl)) {
+      Toast.makeText(appContext, strings.extTestOtpMissingUrlToast, Toast.LENGTH_LONG).show()
+      return
+    }
+    Toast.makeText(appContext, strings.smsTestTriggeredToast, Toast.LENGTH_SHORT).show()
+    val testSimSlot =
+      when (profile.simSlotFilter) {
+        SimSlotFilter.SIM_1 -> 1
+        SimSlotFilter.SIM_2 -> 2
+        SimSlotFilter.WHATSAPP -> SimSlotResolver.SOURCE_WHATSAPP
+        SimSlotFilter.ALL -> 1
+      }
+    val sampleBody = "Your verification OTP code is 482910"
+    viewModelScope.launch(Dispatchers.IO) {
+      val (sent, _) =
+        SmsForwarder.forwardToExtensionProfiles(
+          context = appContext,
+          repository = repository,
+          sender = "Test-OTP",
+          body = sampleBody,
+          matchingProfiles = listOf(profile.copy(isEnabled = true)),
+          incomingSmsId = 0L,
+          simSlotIndex = testSimSlot,
+          updateIncomingSmsStatus = false,
+        )
+      withContext(Dispatchers.Main) {
+        val toastMsg =
+          if (sent > 0) {
+            String.format(
+              strings.extTestOtpSentToastFormat,
+              profile.profileName,
+              profile.pairingCode,
+            )
+          } else {
+            String.format(strings.webhookSendFailedToastFormat, resolvedUrl)
+          }
+        Toast.makeText(appContext, toastMsg, Toast.LENGTH_SHORT).show()
+      }
     }
   }
 
@@ -1161,6 +1562,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       viewModelScope.launch(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         val eventName = if (isRetry) "retry_message" else "manual_or_test_message"
+        val webhookConfig = repository.getWebhookRequestConfig()
         val result =
           WebLinkSender.send(
             url = cleanUrl,
@@ -1170,6 +1572,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             recipientName = schedule.recipientName,
             source = "app",
             timestampMillis = now,
+            config = webhookConfig,
           )
         val queued =
           if (!result.success) {
@@ -1392,11 +1795,164 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun loginWithDemoEmail(email: String): Boolean {
+    val normalized = email.trim().lowercase()
+    if (!isValidDemoEmail(normalized)) return false
+    viewModelScope.launch { repository.setDemoSessionEmail(normalized) }
+    return true
+  }
+
+  fun signOutDemoSession() {
+    viewModelScope.launch { repository.setDemoSessionEmail("") }
+  }
+
   fun clearIncomingSms() {
     viewModelScope.launch { repository.clearIncomingSms() }
   }
 
   fun clearLogs() {
     viewModelScope.launch { repository.clearLogs() }
+  }
+
+  fun saveWebhookEndpoint(
+    existingId: Long,
+    name: String,
+    url: String,
+    simSlotFilter: SimSlotFilter,
+    senderFilter: String,
+    keywordFilter: String,
+    customHeadersRaw: String,
+    customJsonTemplate: String,
+    useGlobalHeaders: Boolean,
+    isEnabled: Boolean = true,
+    existingForwardedCount: Int = 0,
+    existingLastStatusCode: Int = 0,
+    existingLastStatusDetail: String = "",
+    existingLastForwardedAt: Long? = null,
+  ) {
+    val strings = uiState.value.strings
+    val normalizedUrl = WebUrlUtils.normalize(url)
+    if (!WebUrlUtils.isValid(normalizedUrl)) {
+      Toast.makeText(appContext, strings.webhookInvalidUrlError, Toast.LENGTH_SHORT).show()
+      return
+    }
+    val cleanName = name.trim().ifBlank { normalizedUrl.removePrefix("https://").removePrefix("http://").take(36) }
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.saveWebhookEndpoint(
+        WebhookEndpointEntity(
+          id = existingId,
+          name = cleanName,
+          url = normalizedUrl,
+          isEnabled = isEnabled,
+          simSlotFilter = simSlotFilter,
+          senderFilter = senderFilter.trim(),
+          keywordFilter = keywordFilter.trim(),
+          customHeadersRaw = customHeadersRaw.trim(),
+          customJsonTemplate = customJsonTemplate.trim(),
+          useGlobalHeaders = useGlobalHeaders,
+          forwardedCount = existingForwardedCount,
+          lastStatusCode = existingLastStatusCode,
+          lastStatusDetail = existingLastStatusDetail,
+          lastForwardedAt = existingLastForwardedAt,
+        )
+      )
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.webhookEndpointSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun toggleWebhookEndpointEnabled(endpoint: WebhookEndpointEntity, enabled: Boolean) {
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.saveWebhookEndpoint(endpoint.copy(isEnabled = enabled))
+    }
+  }
+
+  fun deleteWebhookEndpoint(endpoint: WebhookEndpointEntity) {
+    val strings = uiState.value.strings
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.deleteWebhookEndpoint(endpoint.id)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.webhookEndpointDeletedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun testWebhookEndpoint(endpoint: WebhookEndpointEntity) {
+    val strings = uiState.value.strings
+    val normalizedUrl = WebUrlUtils.normalize(endpoint.url)
+    if (!WebUrlUtils.isValid(normalizedUrl)) {
+      Toast.makeText(appContext, strings.webhookInvalidUrlError, Toast.LENGTH_SHORT).show()
+      return
+    }
+    webhookTestStateFlow.value = WebhookTestState.Sending(endpoint.id)
+    viewModelScope.launch(Dispatchers.IO) {
+      val globalConfig = repository.getWebhookRequestConfig()
+      val effectiveConfig =
+        WebLinkSender.mergeRequestConfig(
+          globalConfig = globalConfig,
+          extraHeadersRaw = endpoint.customHeadersRaw,
+          customJsonTemplate = endpoint.customJsonTemplate,
+          useGlobalHeaders = endpoint.useGlobalHeaders,
+        )
+      val sampleBody = "Test SMS from SMS- Sender. Your verification OTP is 482910."
+      val result =
+        WebLinkSender.send(
+          url = normalizedUrl,
+          event = "webhook_test",
+          sender = "SMS-TEST",
+          message = sampleBody,
+          rawBody = sampleBody,
+          simSlot = 1,
+          source = "sms_test",
+          recipientName = endpoint.name,
+          ruleName = endpoint.name,
+          config = effectiveConfig,
+        )
+      val now = System.currentTimeMillis()
+      if (endpoint.id > 0L) {
+        repository.recordWebhookEndpointDelivery(
+          id = endpoint.id,
+          statusCode = result.statusCode,
+          statusDetail = result.detail,
+          incrementCount = false,
+          timestamp = now,
+        )
+      }
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "${endpoint.name} (Webhook Test)",
+          recipientPhone = normalizedUrl,
+          messageText = sampleBody,
+          status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
+          detail = "${result.detail} (${result.latencyMs} ms)",
+          timestamp = now,
+        )
+      )
+      webhookTestStateFlow.value =
+        WebhookTestState.Result(
+          endpointId = endpoint.id.takeIf { it > 0L },
+          endpointName = endpoint.name,
+          url = normalizedUrl,
+          success = result.success,
+          statusCode = result.statusCode,
+          latencyMs = result.latencyMs,
+          detail = result.detail,
+          testedAtMillis = now,
+        )
+      withContext(Dispatchers.Main) {
+        val toastText =
+          if (result.success) {
+            String.format(strings.webhookTestSuccessFormat, result.statusCode, result.latencyMs)
+          } else {
+            String.format(strings.webhookTestFailedFormat, result.detail, result.latencyMs)
+          }
+        Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun clearWebhookTestState() {
+    webhookTestStateFlow.value = WebhookTestState.Idle
   }
 }

@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -7,55 +8,53 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedCard
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.AppThemeMode
+import com.example.data.AppUpdateInfo
+import com.example.data.AppUpdateState
 import com.example.data.IncomingSmsEntity
-import com.example.data.PhoneUtils
 import com.example.data.ScheduledMessageEntity
-import com.example.data.SmsSendStatus
 import com.example.ui.MainUiState
+import com.example.ui.components.DashboardReadinessInspect
+import com.example.ui.components.DashboardUpdateAvailableBanner
+import com.example.ui.components.DualBentoFeatureRow
+import com.example.ui.components.ModernBentoMetricCard
+import com.example.ui.components.ModernCommandHeroCard
+import com.example.ui.components.ModernExtensionRouterBentoCard
+import com.example.ui.components.ModernQuickActionTile
+import com.example.ui.components.ModernScheduleTimelineCard
+import com.example.ui.components.ModernSmsTimelineCard
 import com.example.ui.theme.AppIcons
-import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
-import com.example.ui.theme.StatusWarning
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun DashboardScreen(
@@ -63,55 +62,161 @@ fun DashboardScreen(
   onNavigateSchedules: () -> Unit,
   onNavigateSms: () -> Unit,
   onNavigateSmsRules: () -> Unit,
+  onNavigateExtensionProfiles: () -> Unit,
   onNavigateLogs: () -> Unit,
   onNavigateContacts: () -> Unit,
   onNavigateSettings: () -> Unit,
+  onNavigateWebhookSettings: () -> Unit = {},
   onNewSchedule: () -> Unit,
   onNewSmsRule: () -> Unit,
+  onNewExtensionProfile: () -> Unit,
   onAddAccount: () -> Unit,
   onSendScheduleNow: (ScheduledMessageEntity) -> Unit,
   onForwardSmsNow: (IncomingSmsEntity) -> Unit,
+  onOpenAppUpdateLink: (AppUpdateInfo) -> Unit = {},
+  onOpenDemoTest: () -> Unit = {},
+  onOpenAiAssistant: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
   val readiness = uiState.readiness
+  val isDark = uiState.themeMode == AppThemeMode.DARK
   val recentSms = remember(uiState.incomingSmsList) { uiState.incomingSmsList.take(3) }
   val activeSchedules =
     remember(uiState.schedules) { uiState.schedules.filter { it.isEnabled }.take(3) }
+  val activeProfiles =
+    remember(uiState.extensionProfiles) { uiState.extensionProfiles.filter { it.isEnabled } }
+
+  var inspectedStatus by remember { mutableStateOf<DashboardReadinessInspect?>(null) }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
       modifier = Modifier.fillMaxSize().widthIn(max = 720.dp),
-      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+      contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
       verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
       item {
-        DashboardHeroBanner(
+        ModernCommandHeroCard(
           uiState = uiState,
           onOpenSetup = onNavigateSettings,
+          onInspectStatus = { inspectedStatus = it },
         )
       }
 
+      val availableUpdate = (uiState.appUpdateState as? AppUpdateState.UpdateAvailable)?.info
+      if (availableUpdate != null) {
+        item {
+          DashboardUpdateAvailableBanner(
+            strings = strings,
+            updateInfo = availableUpdate,
+            onUpdateNow = { onOpenAppUpdateLink(availableUpdate) },
+          )
+        }
+      }
+
+      // Asymmetric Bento Row: Gemini AI Assistant + Live Demo Test side-by-side
       item {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        DualBentoFeatureRow(
+          uiState = uiState,
+          onOpenAiAssistant = onOpenAiAssistant,
+          onOpenDemoTest = onOpenDemoTest,
+        )
+      }
+
+      // Multi-Profile OTP Router Bento Card
+      item {
+        ModernExtensionRouterBentoCard(
+          uiState = uiState,
+          activeProfilesCount = activeProfiles.size,
+          previewProfiles = activeProfiles.take(3),
+          onOpenProfiles = onNavigateExtensionProfiles,
+          onAddProfile = onNewExtensionProfile,
+        )
+      }
+
+      // Dedicated HTTP POST Webhook Settings Entry Card
+      item {
+        Surface(
+          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.surface,
+          shadowElevation = if (isDark) 2.dp else 4.dp,
+          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+          modifier =
+            Modifier.fillMaxWidth()
+              .clip(RoundedCornerShape(22.dp))
+              .clickable(onClick = onNavigateWebhookSettings)
+              .testTag("dash_open_webhook_settings_card"),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Box(
+              modifier =
+                Modifier.size(44.dp)
+                  .clip(RoundedCornerShape(13.dp))
+                  .background(MaterialTheme.colorScheme.secondaryContainer),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = AppIcons.Public,
+                contentDescription = strings.webhookScreenTitle,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(22.dp),
+              )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+              Text(
+                text = strings.webhookScreenTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+              )
+              Text(
+                text =
+                  String.format(
+                    strings.webhookEndpointsCountFormat,
+                    uiState.activeWebhookEndpointCount,
+                    uiState.webhookEndpoints.size,
+                  ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            FilledTonalButton(
+              onClick = onNavigateWebhookSettings,
+              modifier = Modifier.heightIn(min = 48.dp).testTag("dash_open_webhook_settings_btn"),
+            ) {
+              Text(strings.webhookMethodPostBadge, fontWeight = FontWeight.Bold)
+            }
+          }
+        }
+      }
+
+      // 2x2 Bento KPI Telemetry Grid
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            DashboardMetricCard(
+            ModernBentoMetricCard(
               icon = AppIcons.Sms,
               value = uiState.incomingSmsList.size.toString(),
               label = strings.incomingSmsCountLabel,
               accent = MaterialTheme.colorScheme.primary,
+              isDark = isDark,
               onClick = onNavigateSms,
               testTag = "dash_metric_sms",
               modifier = Modifier.weight(1f),
             )
-            DashboardMetricCard(
+            ModernBentoMetricCard(
               icon = AppIcons.ScheduleSend,
               value = uiState.activeRuleCount.toString(),
               label = strings.activeRulesLabel,
               accent = MaterialTheme.colorScheme.secondary,
+              isDark = isDark,
               onClick = onNavigateSmsRules,
               testTag = "dash_metric_rules",
               modifier = Modifier.weight(1f),
@@ -120,22 +225,24 @@ fun DashboardScreen(
 
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
           ) {
-            DashboardMetricCard(
+            ModernBentoMetricCard(
               icon = AppIcons.History,
               value = uiState.logs.size.toString(),
               label = strings.totalLogsLabel,
               accent = StatusSuccess,
+              isDark = isDark,
               onClick = onNavigateLogs,
               testTag = "dash_metric_logs",
               modifier = Modifier.weight(1f),
             )
-            DashboardMetricCard(
+            ModernBentoMetricCard(
               icon = AppIcons.Group,
               value = uiState.recipients.size.toString(),
               label = strings.tabContacts,
               accent = MaterialTheme.colorScheme.tertiary,
+              isDark = isDark,
               onClick = onNavigateContacts,
               testTag = "dash_metric_contacts",
               modifier = Modifier.weight(1f),
@@ -144,33 +251,60 @@ fun DashboardScreen(
         }
       }
 
+      // Quick Actions Bento Dock
       item {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
           Text(
             text = strings.quickActionsTitle,
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
           )
           Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
           ) {
-            QuickActionTile(
+            ModernQuickActionTile(
               icon = Icons.Rounded.Add,
               label = strings.newScheduleShort,
+              tint = MaterialTheme.colorScheme.primary,
+              containerColor = MaterialTheme.colorScheme.primaryContainer,
+              isDark = isDark,
               onClick = onNewSchedule,
               testTag = "dash_action_new_schedule",
               modifier = Modifier.weight(1f),
             )
-            QuickActionTile(
+            ModernQuickActionTile(
               icon = AppIcons.ForwardToInbox,
               label = strings.newSmsRuleShort,
+              tint = MaterialTheme.colorScheme.secondary,
+              containerColor = MaterialTheme.colorScheme.secondaryContainer,
+              isDark = isDark,
               onClick = onNewSmsRule,
               testTag = "dash_action_new_sms_rule",
               modifier = Modifier.weight(1f),
             )
-            QuickActionTile(
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            ModernQuickActionTile(
+              icon = AppIcons.Public,
+              label = strings.newProfileShort,
+              tint = StatusSuccess,
+              containerColor = StatusSuccess.copy(alpha = 0.16f),
+              isDark = isDark,
+              onClick = onNewExtensionProfile,
+              testTag = "dash_action_new_profile",
+              modifier = Modifier.weight(1f),
+            )
+            ModernQuickActionTile(
               icon = AppIcons.PersonAdd,
               label = strings.addAccountShort,
+              tint = MaterialTheme.colorScheme.tertiary,
+              containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+              isDark = isDark,
               onClick = onAddAccount,
               testTag = "dash_action_add_account",
               modifier = Modifier.weight(1f),
@@ -179,8 +313,9 @@ fun DashboardScreen(
         }
       }
 
+      // Recent Incoming SMS Section
       item {
-        SectionHeaderRow(
+        DashboardSectionHeader(
           title = strings.recentIncomingSmsTitle,
           actionLabel = strings.viewAll,
           onAction = onNavigateSms,
@@ -190,7 +325,12 @@ fun DashboardScreen(
 
       if (recentSms.isEmpty()) {
         item {
-          ElevatedCard(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(16.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -211,7 +351,7 @@ fun DashboardScreen(
               )
               if (!readiness.hasIncomingSmsPermissions) {
                 TextButton(onClick = onNavigateSms) {
-                  Text(strings.setupNow)
+                  Text(strings.setupNow, fontWeight = FontWeight.Bold)
                 }
               }
             }
@@ -220,7 +360,7 @@ fun DashboardScreen(
       } else {
         items(recentSms.size, key = { "dash_sms_${recentSms[it].id}" }) { index ->
           val sms = recentSms[index]
-          DashboardSmsPreviewCard(
+          ModernSmsTimelineCard(
             sms = sms,
             uiState = uiState,
             onForwardNow = { onForwardSmsNow(sms) },
@@ -228,8 +368,9 @@ fun DashboardScreen(
         }
       }
 
+      // Upcoming Schedules Section
       item {
-        SectionHeaderRow(
+        DashboardSectionHeader(
           title = strings.upcomingSchedulesTitle,
           actionLabel = strings.viewAll,
           onAction = onNavigateSchedules,
@@ -239,7 +380,12 @@ fun DashboardScreen(
 
       if (activeSchedules.isEmpty()) {
         item {
-          ElevatedCard(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
+          Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth().padding(16.dp),
               verticalAlignment = Alignment.CenterVertically,
@@ -257,7 +403,7 @@ fun DashboardScreen(
                 modifier = Modifier.weight(1f),
               )
               TextButton(onClick = onNewSchedule) {
-                Text(strings.newScheduleShort)
+                Text(strings.newScheduleShort, fontWeight = FontWeight.Bold)
               }
             }
           }
@@ -265,7 +411,7 @@ fun DashboardScreen(
       } else {
         items(activeSchedules.size, key = { "dash_sched_${activeSchedules[it].id}" }) { index ->
           val sched = activeSchedules[index]
-          DashboardSchedulePreviewCard(
+          ModernScheduleTimelineCard(
             schedule = sched,
             uiState = uiState,
             onSendNow = { onSendScheduleNow(sched) },
@@ -274,218 +420,66 @@ fun DashboardScreen(
       }
     }
   }
-}
 
-@Composable
-private fun DashboardHeroBanner(
-  uiState: MainUiState,
-  onOpenSetup: () -> Unit,
-) {
-  val strings = uiState.strings
-  val readiness = uiState.readiness
-  val allReady =
-    readiness.hasAnyWhatsApp && readiness.isAccessibilityEnabled && readiness.hasIncomingSmsPermissions
-
-  val gradient =
-    Brush.linearGradient(
-      colors =
-        listOf(
-          MaterialTheme.colorScheme.primary,
-          MaterialTheme.colorScheme.primary.copy(alpha = 0.86f),
-          MaterialTheme.colorScheme.secondary,
-        )
-    )
-
-  Surface(
-    shape = MaterialTheme.shapes.large,
-    tonalElevation = 4.dp,
-    modifier = Modifier.fillMaxWidth(),
-  ) {
-    Column(
-      modifier = Modifier.background(gradient).padding(18.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            text = strings.dashboardGreeting,
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onPrimary,
+  inspectedStatus?.let { info ->
+    val (title, desc, isOk) =
+      when (info) {
+        DashboardReadinessInspect.AUTO_SEND ->
+          Triple(
+            strings.dashStatusAutoSendLabel,
+            strings.dashStatusAutoSendDesc,
+            readiness.isAccessibilityEnabled,
           )
-          Text(
-            text = strings.subtitleTagline,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.86f),
+        DashboardReadinessInspect.SMS ->
+          Triple(
+            strings.dashStatusSmsLabel,
+            strings.dashStatusSmsDesc,
+            readiness.hasIncomingSmsPermissions,
           )
-        }
-        if (!allReady) {
-          TextButton(
-            onClick = onOpenSetup,
-            colors =
-              ButtonDefaults.textButtonColors(
-                containerColor = MaterialTheme.colorScheme.onPrimary,
-                contentColor = MaterialTheme.colorScheme.primary,
-              ),
-            modifier = Modifier.heightIn(min = 48.dp).testTag("dash_hero_setup_btn"),
-          ) {
-            Text(strings.setupNow, fontWeight = FontWeight.Bold)
-          }
-        }
+        DashboardReadinessInspect.WHATSAPP ->
+          Triple(
+            strings.dashStatusWhatsAppLabel,
+            strings.dashStatusWhatsAppDesc,
+            readiness.hasAnyWhatsApp,
+          )
       }
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        ReadinessMiniPill(
-          icon = AppIcons.AccessibilityNew,
-          label = "Auto-Send",
-          isOk = readiness.isAccessibilityEnabled,
-          modifier = Modifier.weight(1f),
-        )
-        ReadinessMiniPill(
-          icon = AppIcons.Sms,
-          label = "SMS",
-          isOk = readiness.hasIncomingSmsPermissions,
-          modifier = Modifier.weight(1f),
-        )
-        ReadinessMiniPill(
-          icon = Icons.AutoMirrored.Rounded.Send,
-          label = "WhatsApp",
-          isOk = readiness.hasAnyWhatsApp,
-          modifier = Modifier.weight(1f),
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun ReadinessMiniPill(
-  icon: ImageVector,
-  label: String,
-  isOk: Boolean,
-  modifier: Modifier = Modifier,
-) {
-  Surface(
-    shape = MaterialTheme.shapes.small,
-    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f),
-    modifier = modifier,
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(5.dp),
-    ) {
-      Icon(
-        imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.Warning,
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.onPrimary,
-        modifier = Modifier.size(14.dp),
-      )
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onPrimary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-  }
-}
-
-@Composable
-private fun DashboardMetricCard(
-  icon: ImageVector,
-  value: String,
-  label: String,
-  accent: Color,
-  onClick: () -> Unit,
-  testTag: String,
-  modifier: Modifier = Modifier,
-) {
-  ElevatedCard(
-    shape = MaterialTheme.shapes.medium,
-    elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp),
-    modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).testTag(testTag),
-  ) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(42.dp).clip(CircleShape).background(accent.copy(alpha = 0.14f)),
-        contentAlignment = Alignment.Center,
-      ) {
-        Icon(imageVector = icon, contentDescription = null, tint = accent)
-      }
-      Column(modifier = Modifier.weight(1f)) {
-        Text(
-          text = value,
-          style = MaterialTheme.typography.headlineSmall,
-          fontWeight = FontWeight.Bold,
-        )
-        Text(
-          text = label,
-          style = MaterialTheme.typography.labelMedium,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-      }
-    }
-  }
-}
-
-@Composable
-private fun QuickActionTile(
-  icon: ImageVector,
-  label: String,
-  onClick: () -> Unit,
-  testTag: String,
-  modifier: Modifier = Modifier,
-) {
-  ElevatedCard(
-    shape = MaterialTheme.shapes.medium,
-    modifier = modifier.clip(MaterialTheme.shapes.medium).clickable(onClick = onClick).testTag(testTag),
-  ) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = 8.dp),
-      horizontalAlignment = Alignment.CenterHorizontally,
-      verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-      Box(
-        modifier =
-          Modifier.size(38.dp)
-            .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-      ) {
+    val statusBadge = if (isOk) strings.statusOnShort else strings.statusOffShort
+    AlertDialog(
+      onDismissRequest = { inspectedStatus = null },
+      icon = {
         Icon(
-          imageVector = icon,
-          contentDescription = label,
-          tint = MaterialTheme.colorScheme.primary,
-          modifier = Modifier.size(20.dp),
+          imageVector = if (isOk) Icons.Rounded.CheckCircle else Icons.Rounded.Info,
+          contentDescription = null,
+          tint = if (isOk) StatusSuccess else MaterialTheme.colorScheme.primary,
         )
-      }
-      Text(
-        text = label,
-        style = MaterialTheme.typography.labelMedium,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
+      },
+      title = { Text("$title • $statusBadge") },
+      text = { Text(desc, style = MaterialTheme.typography.bodyMedium) },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            inspectedStatus = null
+            onNavigateSettings()
+          },
+          modifier = Modifier.testTag("dash_status_dialog_settings_btn"),
+        ) {
+          Text(strings.extOpenSettingsBtn)
+        }
+      },
+      dismissButton = {
+        TextButton(
+          onClick = { inspectedStatus = null },
+          modifier = Modifier.testTag("dash_status_dialog_ok_btn"),
+        ) {
+          Text(strings.confirmOk)
+        }
+      },
+    )
   }
 }
 
 @Composable
-private fun SectionHeaderRow(
+private fun DashboardSectionHeader(
   title: String,
   actionLabel: String,
   onAction: () -> Unit,
@@ -496,175 +490,14 @@ private fun SectionHeaderRow(
     horizontalArrangement = Arrangement.SpaceBetween,
     verticalAlignment = Alignment.CenterVertically,
   ) {
-    Text(text = title, style = MaterialTheme.typography.titleMedium)
+    Text(
+      text = title,
+      style = MaterialTheme.typography.titleMedium,
+      fontWeight = FontWeight.Bold,
+      color = MaterialTheme.colorScheme.onBackground,
+    )
     TextButton(onClick = onAction, modifier = Modifier.testTag(testTag)) {
-      Text(actionLabel)
-    }
-  }
-}
-
-@Composable
-private fun DashboardSmsPreviewCard(
-  sms: IncomingSmsEntity,
-  uiState: MainUiState,
-  onForwardNow: () -> Unit,
-) {
-  val strings = uiState.strings
-  val formatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
-  val statusColor =
-    when (sms.sendStatus) {
-      SmsSendStatus.SENT_WHATSAPP,
-      SmsSendStatus.SENT_SMS,
-      SmsSendStatus.SENT_WEBHOOK,
-      SmsSendStatus.SENT_BOTH,
-      SmsSendStatus.SENT_AUTO -> StatusSuccess
-      SmsSendStatus.OPENED_WHATSAPP,
-      SmsSendStatus.OPENED_APP -> MaterialTheme.colorScheme.primary
-      SmsSendStatus.PENDING -> StatusWarning
-      SmsSendStatus.FAILED -> StatusError
-      SmsSendStatus.NO_MATCHING_RULE,
-      SmsSendStatus.NOT_SENT -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-  ElevatedCard(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-    Column(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-          ) {
-            Text(
-              text = sms.sender,
-              style = MaterialTheme.typography.titleSmall,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-              modifier = Modifier.weight(1f, fill = false),
-            )
-            strings.incomingSimBadge(sms.simSlotIndex)?.let { simBadge ->
-              Surface(
-                shape = MaterialTheme.shapes.extraSmall,
-                color = MaterialTheme.colorScheme.secondaryContainer,
-              ) {
-                Text(
-                  text = simBadge,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSecondaryContainer,
-                  modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                )
-              }
-            }
-          }
-          Text(
-            text = formatter.format(Date(sms.receivedAt)),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-        Surface(
-          shape = MaterialTheme.shapes.small,
-          color = statusColor.copy(alpha = 0.14f),
-        ) {
-          Text(
-            text = strings.smsStatusLabel(sms.sendStatus),
-            style = MaterialTheme.typography.labelSmall,
-            color = statusColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-          )
-        }
-      }
-
-      Text(
-        text = sms.body,
-        style = MaterialTheme.typography.bodyMedium,
-        maxLines = 2,
-        overflow = TextOverflow.Ellipsis,
-      )
-
-      Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-      ) {
-        if (sms.targetPhone.isNotBlank()) {
-          val dest =
-            if (sms.targetPhone.all { it.isDigit() }) PhoneUtils.formatDisplay(sms.targetPhone)
-            else sms.targetPhone
-          Text(
-            text = "→ ${sms.targetName} ($dest)",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.weight(1f),
-          )
-        } else {
-          Spacer(modifier = Modifier.weight(1f))
-        }
-        FilledTonalButton(
-          onClick = onForwardNow,
-          modifier = Modifier.heightIn(min = 48.dp),
-        ) {
-          Icon(
-            imageVector = Icons.AutoMirrored.Rounded.Send,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-          )
-          Spacer(modifier = Modifier.width(4.dp))
-          Text(strings.forwardSmsNowBtn, style = MaterialTheme.typography.labelSmall)
-        }
-      }
-    }
-  }
-}
-
-@Composable
-private fun DashboardSchedulePreviewCard(
-  schedule: ScheduledMessageEntity,
-  uiState: MainUiState,
-  onSendNow: () -> Unit,
-) {
-  val strings = uiState.strings
-  val formatter = remember { SimpleDateFormat("dd MMM, hh:mm a", Locale.getDefault()) }
-
-  ElevatedCard(shape = MaterialTheme.shapes.medium, modifier = Modifier.fillMaxWidth()) {
-    Row(
-      modifier = Modifier.fillMaxWidth().padding(14.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-      Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(
-          text = schedule.recipientName,
-          style = MaterialTheme.typography.titleSmall,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = schedule.messageText,
-          style = MaterialTheme.typography.bodySmall,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-          maxLines = 1,
-          overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-          text = formatter.format(Date(schedule.scheduledTimeMillis)),
-          style = MaterialTheme.typography.labelSmall,
-          color = MaterialTheme.colorScheme.primary,
-        )
-      }
-
-      FilledTonalButton(
-        onClick = onSendNow,
-        modifier = Modifier.heightIn(min = 48.dp),
-      ) {
-        Text(strings.sendNow, style = MaterialTheme.typography.labelSmall)
-      }
+      Text(actionLabel, fontWeight = FontWeight.Bold)
     }
   }
 }

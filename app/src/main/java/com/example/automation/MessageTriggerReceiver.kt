@@ -114,6 +114,7 @@ class MessageTriggerReceiver : BroadcastReceiver() {
 
         if (item.channel == ForwardChannel.WEBHOOK) {
           val webUrl = item.targetWebhookUrl
+          val webhookConfig = repo.getWebhookRequestConfig()
           val result =
             WebLinkSender.send(
               url = webUrl,
@@ -124,6 +125,7 @@ class MessageTriggerReceiver : BroadcastReceiver() {
               source = "schedule",
               recipientName = item.recipientName,
               timestampMillis = now,
+              config = webhookConfig,
             )
           val queuedForRetry =
             if (!result.success && com.example.data.WebUrlUtils.isValid(webUrl)) {

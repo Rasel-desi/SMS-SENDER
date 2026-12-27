@@ -68,6 +68,174 @@ enum class AppLanguage {
   ENGLISH,
 }
 
+data class WebhookRequestConfig(
+  val authHeaderName: String = "Authorization",
+  val secretToken: String = "",
+  val customHeadersRaw: String = "",
+  val customJsonTemplate: String = "",
+) {
+  val hasCustomConfig: Boolean
+    get() =
+      secretToken.isNotBlank() ||
+        customHeadersRaw.isNotBlank() ||
+        customJsonTemplate.isNotBlank()
+}
+
+data class WebhookHeaderEntry(
+  val name: String,
+  val value: String,
+)
+
+object WebhookHeaderCodec {
+  private val VALID_NAME_REGEX = Regex("""^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$""")
+  private val FORBIDDEN_NAMES = setOf("host", "content-length", "transfer-encoding")
+  private val SENSITIVE_KEYWORDS = listOf("auth", "token", "secret", "key", "password", "cookie")
+
+  fun isValidHeaderName(name: String): Boolean {
+    val clean = name.trim()
+    return clean.isNotEmpty() &&
+      VALID_NAME_REGEX.matches(clean) &&
+      clean.lowercase() !in FORBIDDEN_NAMES
+  }
+
+  fun sanitizeValue(value: String): String =
+    value.replace("\r", "").replace("\n", "").trim()
+
+  fun isSensitiveHeader(name: String): Boolean {
+    val lower = name.trim().lowercase()
+    return SENSITIVE_KEYWORDS.any { lower.contains(it) }
+  }
+
+  fun maskValue(value: String): String {
+    val clean = value.trim()
+    if (clean.isEmpty()) return ""
+    if (clean.length <= 6) return "••••••"
+    return "${clean.take(4)}••••${clean.takeLast(2)}"
+  }
+
+  fun parseLines(raw: String): List<WebhookHeaderEntry> {
+    if (raw.isBlank()) return emptyList()
+    val result = mutableListOf<WebhookHeaderEntry>()
+    raw.lineSequence()
+      .map { it.trim() }
+      .filter { it.isNotEmpty() && !it.startsWith("#") }
+      .forEach { line ->
+        val sep = line.indexOf(':')
+        if (sep > 0) {
+          val name = line.substring(0, sep).trim()
+          val value = sanitizeValue(line.substring(sep + 1))
+          if (isValidHeaderName(name)) {
+            result.removeAll { it.name.equals(name, ignoreCase = true) }
+            result.add(WebhookHeaderEntry(name = name, value = value))
+          }
+        }
+      }
+    return result
+  }
+
+  fun serializeLines(entries: List<WebhookHeaderEntry>): String =
+    entries
+      .mapNotNull { entry ->
+        val cleanName = entry.name.trim()
+        val cleanVal = sanitizeValue(entry.value)
+        if (isValidHeaderName(cleanName)) "$cleanName: $cleanVal" else null
+      }
+      .joinToString("\n")
+}
+
+sealed interface WebhookTestState {
+  data object Idle : WebhookTestState
+
+  data class Sending(val endpointId: Long?) : WebhookTestState
+
+  data class Result(
+    val endpointId: Long?,
+    val endpointName: String,
+    val url: String,
+    val success: Boolean,
+    val statusCode: Int,
+    val latencyMs: Long,
+    val detail: String,
+    val testedAtMillis: Long = System.currentTimeMillis(),
+  ) : WebhookTestState
+}
+
+enum class AppThemeMode {
+  LIGHT,
+  DARK,
+}
+
+data class DeveloperInfo(
+  val name: String = "মোঃ মনিরুজ্জামান রাসেল",
+  val role: String = "Android & Automation Developer",
+  val email: String = "017rasel@gmail.com",
+  val phone: String = "",
+  val website: String = "",
+)
+
+enum class DemoCheckStatus {
+  PASS,
+  WARNING,
+  FAIL,
+}
+
+data class DemoTestCheckItem(
+  val id: String,
+  val title: String,
+  val detail: String,
+  val status: DemoCheckStatus,
+)
+
+data class DemoTestReport(
+  val sampleSender: String,
+  val sampleMessage: String,
+  val extractedOtp: String,
+  val items: List<DemoTestCheckItem>,
+  val runAtMillis: Long = System.currentTimeMillis(),
+) {
+  val passedCount: Int
+    get() = items.count { it.status == DemoCheckStatus.PASS }
+}
+
+data class AppUpdateInfo(
+  val versionCode: Int = 0,
+  val versionName: String = "",
+  val updateUrl: String = "",
+  val changelog: String = "",
+  val isMandatory: Boolean = false,
+) {
+  val displayVersion: String
+    get() {
+      val cleanName = versionName.trim().removePrefix("v").removePrefix("V")
+      return when {
+        cleanName.isNotBlank() && versionCode > 0 -> "v$cleanName (Build $versionCode)"
+        cleanName.isNotBlank() -> "v$cleanName"
+        versionCode > 0 -> "Build $versionCode"
+        else -> ""
+      }
+    }
+}
+
+sealed interface AppUpdateState {
+  data object Idle : AppUpdateState
+
+  data object Checking : AppUpdateState
+
+  data object NotConfigured : AppUpdateState
+
+  data class UpToDate(val checkedAtMillis: Long = System.currentTimeMillis()) : AppUpdateState
+
+  data class UpdateAvailable(
+    val info: AppUpdateInfo,
+    val checkedAtMillis: Long = System.currentTimeMillis(),
+  ) : AppUpdateState
+
+  data class Error(
+    val message: String,
+    val checkedAtMillis: Long = System.currentTimeMillis(),
+  ) : AppUpdateState
+}
+
 object WebUrlUtils {
   fun normalize(rawUrl: String): String {
     val trimmed = rawUrl.trim()

@@ -89,25 +89,51 @@ class IncomingNotificationListenerService : NotificationListenerService() {
         if (!monitorWhatsApp) return@launch
 
         val enabledRules = repository.getAllEnabledSmsForwardRules()
+        val enabledProfiles = repository.getAllEnabledExtensionProfiles()
+        val enabledWebhooks = repository.getAllEnabledWebhookEndpoints()
         val matched =
           enabledRules.filter { rule ->
             SmsForwarder.matchesRule(rule, parsed.sender, parsed.body, parsed.sourceSlot)
           }
+        val matchedProfiles =
+          SmsForwarder.selectMatchingExtensionProfiles(
+            profiles = enabledProfiles,
+            sender = parsed.sender,
+            body = parsed.body,
+            simSlotIndex = parsed.sourceSlot,
+          )
+        val matchedWebhooks =
+          enabledWebhooks.filter { endpoint ->
+            SmsForwarder.matchesWebhookEndpoint(endpoint, parsed.sender, parsed.body, parsed.sourceSlot)
+          }
+        val hasAnyMatch =
+          matched.isNotEmpty() || matchedProfiles.isNotEmpty() || matchedWebhooks.isNotEmpty()
 
         val contentKey =
           "WA_${SmsForwarder.buildContentKey(parsed.sender, parsed.body, receivedAt)}"
         val initialStatus =
-          if (matched.isEmpty()) SmsSendStatus.NO_MATCHING_RULE else SmsSendStatus.PENDING
+          if (!hasAnyMatch) SmsSendStatus.NO_MATCHING_RULE else SmsSendStatus.PENDING
         val initialDetail =
-          if (matched.isEmpty()) "No active WhatsApp forward setting matched"
-          else "Processing WhatsApp forward setting"
+          when {
+            !hasAnyMatch -> "No active WhatsApp forward setting matched"
+            matchedWebhooks.isNotEmpty() && matched.isEmpty() && matchedProfiles.isEmpty() ->
+              "Forwarding WhatsApp message to webhook endpoint"
+            matchedProfiles.isNotEmpty() && matched.isEmpty() ->
+              "Routing WhatsApp OTP to extension profile"
+            else -> "Processing WhatsApp forward setting"
+          }
 
         val firstRule = matched.firstOrNull()
+        val firstProfile = matchedProfiles.firstOrNull()
+        val firstWebhook = matchedWebhooks.firstOrNull()
         val initialTargetName =
           when {
-            firstRule == null -> ""
-            firstRule.groupId != null -> firstRule.groupName.ifBlank { firstRule.targetName }
-            else -> firstRule.targetName
+            firstRule != null ->
+              if (firstRule.groupId != null) firstRule.groupName.ifBlank { firstRule.targetName }
+              else firstRule.targetName
+            firstProfile != null -> "${firstProfile.profileName} [${firstProfile.pairingCode}]"
+            firstWebhook != null -> firstWebhook.name
+            else -> ""
           }
 
         val insertedId =
@@ -119,23 +145,49 @@ class IncomingNotificationListenerService : NotificationListenerService() {
               receivedAt = receivedAt,
               simSlotIndex = parsed.sourceSlot,
               targetName = initialTargetName,
-              targetPhone = firstRule?.targetPhone.orEmpty(),
+              targetPhone = firstRule?.targetPhone?.ifBlank { firstWebhook?.url.orEmpty() }.orEmpty(),
               sendStatus = initialStatus,
               statusDetail = initialDetail,
               updatedAt = System.currentTimeMillis(),
             )
           )
 
-        if (matched.isNotEmpty() && insertedId > 0L) {
-          SmsForwarder.forwardIncomingSms(
-            context = appContext,
-            repository = repository,
-            sender = parsed.sender,
-            body = parsed.body,
-            matchingRules = matched,
-            incomingSmsId = insertedId,
-            simSlotIndex = parsed.sourceSlot,
-          )
+        if (insertedId > 0L) {
+          if (matchedWebhooks.isNotEmpty()) {
+            SmsForwarder.forwardToWebhookEndpoints(
+              context = appContext,
+              repository = repository,
+              sender = parsed.sender,
+              body = parsed.body,
+              matchingEndpoints = matchedWebhooks,
+              incomingSmsId = insertedId,
+              simSlotIndex = parsed.sourceSlot,
+              updateIncomingSmsStatus = matched.isEmpty() && matchedProfiles.isEmpty(),
+            )
+          }
+          if (matchedProfiles.isNotEmpty()) {
+            SmsForwarder.forwardToExtensionProfiles(
+              context = appContext,
+              repository = repository,
+              sender = parsed.sender,
+              body = parsed.body,
+              matchingProfiles = matchedProfiles,
+              incomingSmsId = insertedId,
+              simSlotIndex = parsed.sourceSlot,
+              updateIncomingSmsStatus = matched.isEmpty(),
+            )
+          }
+          if (matched.isNotEmpty()) {
+            SmsForwarder.forwardIncomingSms(
+              context = appContext,
+              repository = repository,
+              sender = parsed.sender,
+              body = parsed.body,
+              matchingRules = matched,
+              incomingSmsId = insertedId,
+              simSlotIndex = parsed.sourceSlot,
+            )
+          }
         }
       } catch (_: Exception) {}
     }

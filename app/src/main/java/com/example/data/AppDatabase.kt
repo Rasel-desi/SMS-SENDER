@@ -64,8 +64,10 @@ class Converters {
       SmsForwardRuleEntity::class,
       IncomingSmsEntity::class,
       PendingWebhookRetryEntity::class,
+      ExtensionProfileEntity::class,
+      WebhookEndpointEntity::class,
     ],
-  version = 10,
+  version = 12,
   exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -83,6 +85,10 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun incomingSmsDao(): IncomingSmsDao
 
   abstract fun pendingWebhookRetryDao(): PendingWebhookRetryDao
+
+  abstract fun extensionProfileDao(): ExtensionProfileDao
+
+  abstract fun webhookEndpointDao(): WebhookEndpointDao
 
   companion object {
     @Volatile private var INSTANCE: AppDatabase? = null
@@ -326,6 +332,75 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_10_11 =
+      object : Migration(10, 11) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `extension_profiles` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `profileName` TEXT NOT NULL,
+              `pairingCode` TEXT NOT NULL,
+              `webhookUrl` TEXT NOT NULL,
+              `simSlotFilter` TEXT NOT NULL,
+              `senderFilter` TEXT NOT NULL,
+              `keywordFilter` TEXT NOT NULL,
+              `onlyOtpMessages` INTEGER NOT NULL,
+              `isEnabled` INTEGER NOT NULL,
+              `forwardedCount` INTEGER NOT NULL,
+              `lastForwardedAt` INTEGER,
+              `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_extension_profiles_pairingCode` ON `extension_profiles` (`pairingCode`)"
+          )
+          db.execSQL(
+            "ALTER TABLE `pending_webhook_retries` ADD COLUMN `pairingCode` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `pending_webhook_retries` ADD COLUMN `profileName` TEXT NOT NULL DEFAULT ''"
+          )
+        }
+      }
+
+    internal val MIGRATION_11_12 =
+      object : Migration(11, 12) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `webhook_endpoints` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `name` TEXT NOT NULL,
+              `url` TEXT NOT NULL,
+              `isEnabled` INTEGER NOT NULL,
+              `simSlotFilter` TEXT NOT NULL,
+              `senderFilter` TEXT NOT NULL,
+              `keywordFilter` TEXT NOT NULL,
+              `customHeadersRaw` TEXT NOT NULL,
+              `customJsonTemplate` TEXT NOT NULL,
+              `useGlobalHeaders` INTEGER NOT NULL,
+              `forwardedCount` INTEGER NOT NULL,
+              `lastStatusCode` INTEGER NOT NULL,
+              `lastStatusDetail` TEXT NOT NULL,
+              `lastForwardedAt` INTEGER,
+              `createdAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_webhook_endpoints_isEnabled` ON `webhook_endpoints` (`isEnabled`)"
+          )
+          db.execSQL(
+            "ALTER TABLE `pending_webhook_retries` ADD COLUMN `extraHeadersRaw` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `pending_webhook_retries` ADD COLUMN `customJsonTemplate` TEXT NOT NULL DEFAULT ''"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       val safeContext = context.applicationContext ?: context
       return INSTANCE
@@ -346,6 +421,8 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_7_8,
                 MIGRATION_8_9,
                 MIGRATION_9_10,
+                MIGRATION_10_11,
+                MIGRATION_11_12,
               )
               .fallbackToDestructiveMigration(dropAllTables = true)
               .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)

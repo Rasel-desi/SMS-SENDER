@@ -50,8 +50,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.data.AppLanguage
+import com.example.data.AppUpdateInfo
+import com.example.data.DeveloperInfo
 import com.example.data.ForwardChannel
+import com.example.firebase.CloudSyncUiState
 import com.example.ui.MainUiState
+import com.example.ui.components.AppUpdateCard
+import com.example.ui.components.CloudSyncCard
+import com.example.ui.components.DemoAccountCard
+import com.example.ui.components.DeveloperDetailsCard
 import com.example.ui.theme.AppIcons
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
@@ -73,8 +80,20 @@ fun SettingsScreen(
   onToggleMonitorSim2: (Boolean) -> Unit = {},
   onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
   onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
+  onOpenWebhookConfig: () -> Unit = {},
   onSelectCountryCode: (String) -> Unit = {},
   onSelectLanguage: (AppLanguage) -> Unit,
+  onCheckForAppUpdate: () -> Unit = {},
+  onSaveUpdateCheckUrl: (String) -> Unit = {},
+  onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
+  onOpenAppUpdateLink: (AppUpdateInfo) -> Unit = {},
+  onSaveDeveloperInfo: (DeveloperInfo) -> Unit = {},
+  cloudSyncState: CloudSyncUiState? = null,
+  demoSessionEmail: String = "",
+  onConnectGoogleAccount: () -> Unit = {},
+  onBackupToCloud: () -> Unit = {},
+  onRestoreFromCloud: () -> Unit = {},
+  onSignOut: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -101,6 +120,27 @@ fun SettingsScreen(
           text = strings.settingsTitle,
           style = MaterialTheme.typography.titleLarge,
         )
+      }
+
+      if (cloudSyncState != null) {
+        item {
+          CloudSyncCard(
+            strings = strings,
+            cloudState = cloudSyncState,
+            onBackupToCloud = onBackupToCloud,
+            onRestoreFromCloud = onRestoreFromCloud,
+            onSignOut = onSignOut,
+          )
+        }
+      } else if (demoSessionEmail.isNotBlank()) {
+        item {
+          DemoAccountCard(
+            strings = strings,
+            demoEmail = demoSessionEmail,
+            onConnectGoogle = onConnectGoogleAccount,
+            onSignOut = onSignOut,
+          )
+        }
       }
 
       item {
@@ -433,6 +473,63 @@ fun SettingsScreen(
                   )
                 }
               }
+              Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                  Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                  ) {
+                    Text(
+                      text = strings.webhookScreenTitle,
+                      style = MaterialTheme.typography.titleSmall,
+                      fontWeight = FontWeight.Bold,
+                    )
+                    if (
+                      uiState.webhookEndpoints.isNotEmpty() ||
+                        uiState.webhookRequestConfig.hasCustomConfig
+                    ) {
+                      Surface(
+                        shape = MaterialTheme.shapes.small,
+                        color = StatusSuccess.copy(alpha = 0.14f),
+                        modifier = Modifier.testTag("settings_webhook_api_active_badge"),
+                      ) {
+                        Text(
+                          text =
+                            if (uiState.webhookEndpoints.isNotEmpty()) {
+                              String.format(
+                                strings.webhookEndpointsCountFormat,
+                                uiState.activeWebhookEndpointCount,
+                                uiState.webhookEndpoints.size,
+                              )
+                            } else {
+                              strings.webhookApiConfiguredBadge
+                            },
+                          style = MaterialTheme.typography.labelSmall,
+                          color = StatusSuccess,
+                          fontWeight = FontWeight.SemiBold,
+                          modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                      }
+                    }
+                  }
+                  Text(
+                    text = strings.webhookScreenSubtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  )
+                }
+                FilledTonalButton(
+                  onClick = onOpenWebhookConfig,
+                  modifier =
+                    Modifier.heightIn(min = 48.dp).testTag("settings_open_webhook_config_btn"),
+                ) {
+                  Text(strings.webhookOpenSettingsBtn)
+                }
+              }
             }
 
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -505,6 +602,43 @@ fun SettingsScreen(
             }
           }
         }
+      }
+
+      item {
+        Text(
+          text = strings.appUpdateSectionTitle,
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      }
+
+      item {
+        AppUpdateCard(
+          strings = strings,
+          updateCheckUrl = uiState.updateCheckUrl,
+          autoCheckUpdates = uiState.autoCheckUpdates,
+          updateState = uiState.appUpdateState,
+          onCheckForUpdate = onCheckForAppUpdate,
+          onSaveUpdateUrl = onSaveUpdateCheckUrl,
+          onToggleAutoCheck = onToggleAutoCheckUpdates,
+          onOpenUpdateLink = onOpenAppUpdateLink,
+        )
+      }
+
+      item {
+        Text(
+          text = strings.developerSectionTitle,
+          style = MaterialTheme.typography.titleMedium,
+          modifier = Modifier.padding(top = 4.dp),
+        )
+      }
+
+      item {
+        DeveloperDetailsCard(
+          strings = strings,
+          developerInfo = uiState.developerInfo,
+          onSaveDeveloperInfo = onSaveDeveloperInfo,
+        )
       }
 
       item {

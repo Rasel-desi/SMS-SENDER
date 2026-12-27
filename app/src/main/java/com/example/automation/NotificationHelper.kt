@@ -133,4 +133,49 @@ object NotificationHelper {
       NotificationManagerCompat.from(context).notify(notificationId, notification)
     } catch (_: SecurityException) {}
   }
+
+  fun postDemoNotification(
+    context: Context,
+    notificationId: Int,
+    title: String,
+    body: String,
+  ) {
+    if (!hasNotificationPermission(context)) return
+    ensureChannel(context)
+
+    val appIntent =
+      Intent(context, MainActivity::class.java).apply {
+        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+      }
+    val pendingIntent =
+      PendingIntent.getActivity(
+        context,
+        notificationId + 20000,
+        appIntent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+      )
+
+    val channelId = context.getString(R.string.notification_channel_id)
+    val notification =
+      NotificationCompat.Builder(context, channelId)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setContentTitle(title)
+        .setContentText(body)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+        .setPriority(NotificationCompat.PRIORITY_HIGH)
+        .setAutoCancel(true)
+        .setContentIntent(pendingIntent)
+        .build()
+
+    if (
+      Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+          PackageManager.PERMISSION_GRANTED
+    ) {
+      return
+    }
+    try {
+      NotificationManagerCompat.from(context).notify(notificationId, notification)
+    } catch (_: SecurityException) {}
+  }
 }

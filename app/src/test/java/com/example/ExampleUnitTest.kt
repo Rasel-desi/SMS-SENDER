@@ -806,7 +806,7 @@ class ExampleUnitTest {
     val bn = com.example.ui.strings.AppStrings.Bengali
 
     listOf(en, bn).forEach { s ->
-      assertEquals("SMS- Sender", s.appTitle)
+      assertEquals("Sms Sender", s.appTitle)
       assertTrue(s.disclosureBody.contains("SMS- Sender"))
       assertTrue(s.quickTestDefaultMessage.contains("SMS- Sender"))
       assertFalse(s.disclosureBody.contains("BartaAuto"))
@@ -1095,6 +1095,527 @@ class ExampleUnitTest {
       assertTrue(s.retryNowBtn.isNotBlank())
       assertTrue(s.clearQueueBtn.isNotBlank())
       assertTrue(s.webhookRetryNonePendingToast.isNotBlank())
+      assertTrue(s.webhookApiConfigTitle.isNotBlank())
+      assertTrue(s.webhookSaveConfigBtn.isNotBlank())
     }
+  }
+
+  @Test
+  fun webhookCustomHeadersAndJsonTemplate_parseEscapeAndValidateAccurately() {
+    assertEquals("482910", com.example.automation.WebLinkSender.extractOtpCode("Your OTP is 482910"))
+    assertEquals("7741", com.example.automation.WebLinkSender.extractOtpCode("আপনার কোড: 7741"))
+    assertEquals("", com.example.automation.WebLinkSender.extractOtpCode("Hello without numbers"))
+
+    val config =
+      com.example.data.WebhookRequestConfig(
+        authHeaderName = "X-API-Key",
+        secretToken = "secret_12345",
+        customHeadersRaw =
+          "X-Extension-Id: chrome-ext-01\nX-Source: android\nContent-Length: 999\nInvalid Header: bad",
+        customJsonTemplate = com.example.automation.WebLinkSender.EXTENSION_OTP_TEMPLATE,
+      )
+    val headers = com.example.automation.WebLinkSender.parseCustomHeaders(config)
+    assertEquals("secret_12345", headers["X-API-Key"])
+    assertEquals("chrome-ext-01", headers["X-Extension-Id"])
+    assertEquals("android", headers["X-Source"])
+    assertFalse(headers.containsKey("Content-Length"))
+    assertFalse(headers.containsKey("Invalid Header"))
+
+    val payload =
+      com.example.automation.WebLinkSender.buildPayloadJson(
+        config = config,
+        event = "incoming_forward",
+        sender = "bKash \"Official\"",
+        message = "Line 1\nLine 2 OTP 901234",
+        rawBody = "Line 1\nLine 2 OTP 901234",
+        simSlot = 2,
+        source = "sms",
+        timestampMillis = 1_700_000_000_000L,
+      )
+    assertTrue(com.example.automation.WebLinkSender.isValidJson(payload))
+    assertTrue(payload.contains("\"otp\":\"901234\""))
+    assertTrue(payload.contains("\"sim\":2"))
+    assertTrue(payload.contains("bKash \\\"Official\\\""))
+
+    val defaultPayload =
+      com.example.automation.WebLinkSender.buildPayloadJson(
+        config = com.example.data.WebhookRequestConfig(),
+        event = "incoming_forward",
+        sender = "Bank",
+        message = "Code is 556677",
+        rawBody = "Code is 556677",
+        simSlot = 1,
+        source = "sms",
+        timestampMillis = 1_700_000_000_000L,
+      )
+    assertTrue(com.example.automation.WebLinkSender.isValidJson(defaultPayload))
+    assertTrue(defaultPayload.contains("\"otp\":\"556677\""))
+
+    assertTrue(com.example.automation.WebLinkSender.validateTemplate(""))
+    assertTrue(
+      com.example.automation.WebLinkSender.validateTemplate(
+        com.example.automation.WebLinkSender.EXTENSION_OTP_TEMPLATE
+      )
+    )
+    assertTrue(
+      com.example.automation.WebLinkSender.validateTemplate(
+        com.example.automation.WebLinkSender.SIMPLE_TEXT_TEMPLATE
+      )
+    )
+    assertFalse(
+      com.example.automation.WebLinkSender.validateTemplate("{\"broken\": {{sender}}")
+    )
+  }
+
+  @Test
+  fun extensionProfileRouting_isolatesSpecificOtpToMatchingProfileAndPairingCode() {
+    val profileA =
+      com.example.data.ExtensionProfileEntity(
+        id = 1L,
+        profileName = "Profile 1 - Rahat",
+        pairingCode = "PAIR-101",
+        webhookUrl = "",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        senderFilter = "IVAC",
+        keywordFilter = "BGDC101, 01711",
+        onlyOtpMessages = true,
+        isEnabled = true,
+      )
+    val profileB =
+      com.example.data.ExtensionProfileEntity(
+        id = 2L,
+        profileName = "Profile 2 - Karim",
+        pairingCode = "PAIR-202",
+        webhookUrl = "https://ext.example.com/custom/{{pairingCode}}",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        senderFilter = "IVAC",
+        keywordFilter = "BGDC202, 01722",
+        onlyOtpMessages = true,
+        isEnabled = true,
+      )
+    val profileSim2 =
+      com.example.data.ExtensionProfileEntity(
+        id = 3L,
+        profileName = "Profile 3 - SIM2",
+        pairingCode = "PAIR-303",
+        webhookUrl = "",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_2,
+        onlyOtpMessages = true,
+        isEnabled = true,
+      )
+    val catchAllSim1 =
+      com.example.data.ExtensionProfileEntity(
+        id = 4L,
+        profileName = "Fallback SIM1",
+        pairingCode = "PAIR-999",
+        webhookUrl = "",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        onlyOtpMessages = true,
+        isEnabled = true,
+      )
+    val profiles = listOf(profileA, profileB, profileSim2, catchAllSim1)
+
+    // Specific keyword match goes ONLY to Profile 1 (not Profile 2 and not Fallback SIM1)
+    val matchA =
+      SmsForwarder.selectMatchingExtensionProfiles(
+        profiles = profiles,
+        sender = "IVAC-BD",
+        body = "Your OTP is 482910 for BGDC101",
+        simSlotIndex = 1,
+      )
+    assertEquals(listOf("PAIR-101"), matchA.map { it.pairingCode })
+
+    // Specific keyword match for Profile 2 goes ONLY to Profile 2
+    val matchB =
+      SmsForwarder.selectMatchingExtensionProfiles(
+        profiles = profiles,
+        sender = "IVAC-BD",
+        body = "OTP 993311 for mobile 01722",
+        simSlotIndex = 1,
+      )
+    assertEquals(listOf("PAIR-202"), matchB.map { it.pairingCode })
+
+    // Non-OTP promo message is skipped when onlyOtpMessages = true
+    val promoMatch =
+      SmsForwarder.selectMatchingExtensionProfiles(
+        profiles = profiles,
+        sender = "IVAC-BD",
+        body = "Appointment window opens soon for BGDC101",
+        simSlotIndex = 1,
+      )
+    assertTrue(promoMatch.isEmpty())
+
+    // SIM 2 OTP goes ONLY to Profile 3
+    val matchSim2 =
+      SmsForwarder.selectMatchingExtensionProfiles(
+        profiles = profiles,
+        sender = "IVAC-BD",
+        body = "Verification code: 654321",
+        simSlotIndex = 2,
+      )
+    assertEquals(listOf("PAIR-303"), matchSim2.map { it.pairingCode })
+
+    // Unmatched SIM 1 OTP falls back cleanly to Catch-all SIM1
+    val fallbackMatch =
+      SmsForwarder.selectMatchingExtensionProfiles(
+        profiles = profiles,
+        sender = "Bank",
+        body = "Your OTP is 112233",
+        simSlotIndex = 1,
+      )
+    assertEquals(listOf("PAIR-999"), fallbackMatch.map { it.pairingCode })
+
+    // URL placeholder substitution + default server URL fallback
+    assertEquals(
+      "https://api.example.com/otp/PAIR-101",
+      SmsForwarder.resolveProfileWebhookUrl(profileA, "https://api.example.com/otp/{{pairingCode}}"),
+    )
+    assertEquals(
+      "https://ext.example.com/custom/PAIR-202",
+      SmsForwarder.resolveProfileWebhookUrl(profileB, "https://api.example.com/otp/{{pairingCode}}"),
+    )
+
+    // Pairing headers + JSON payload
+    val headers =
+      com.example.automation.WebLinkSender.buildRequestHeaders(
+        config = com.example.data.WebhookRequestConfig(secretToken = "Bearer tok"),
+        pairingCode = "PAIR-101",
+        profileName = "Profile 1 - Rahat",
+      )
+    assertEquals("Bearer tok", headers["Authorization"])
+    assertEquals("PAIR-101", headers["X-Pairing-Code"])
+    assertEquals("Profile 1 - Rahat", headers["X-Profile-Name"])
+
+    val json =
+      com.example.automation.WebLinkSender.buildPayloadJson(
+        config =
+          com.example.data.WebhookRequestConfig(
+            customJsonTemplate = com.example.automation.WebLinkSender.EXTENSION_OTP_TEMPLATE
+          ),
+        event = "extension_otp",
+        sender = "IVAC-BD",
+        message = "Your OTP is 482910 for BGDC101",
+        rawBody = "Your OTP is 482910 for BGDC101",
+        simSlot = 1,
+        source = "sms",
+        pairingCode = "PAIR-101",
+        profileName = "Profile 1 - Rahat",
+        timestampMillis = 1_700_000_000_000L,
+      )
+    assertTrue(com.example.automation.WebLinkSender.isValidJson(json))
+    assertTrue(json.contains("\"pairingCode\":\"PAIR-101\""))
+    assertTrue(json.contains("\"profileName\":\"Profile 1 - Rahat\""))
+    assertTrue(json.contains("\"otp\":\"482910\""))
+
+    // Retry entity preserves pairingCode & profileName
+    val retry =
+      com.example.automation.WebhookRetryScheduler.buildRetryEntity(
+        targetName = "Profile 1 - Rahat [PAIR-101]",
+        webhookUrl = "https://api.example.com/otp/{{pairingCode}}",
+        event = "extension_otp",
+        sender = "IVAC-BD",
+        message = "Your OTP is 482910",
+        rawBody = "Your OTP is 482910",
+        simSlot = 1,
+        source = "sms",
+        ruleName = "Profile 1 - Rahat",
+        originalTimestampMillis = 1_700_000_000_000L,
+        errorDetail = "HTTP 503",
+        pairingCode = "PAIR-101",
+        profileName = "Profile 1 - Rahat",
+      )
+    assertEquals("https://api.example.com/otp/PAIR-101", retry.webhookUrl)
+    assertEquals("PAIR-101", retry.pairingCode)
+    assertEquals("Profile 1 - Rahat", retry.profileName)
+  }
+
+  @Test
+  fun appUpdateManager_parsesCustomAndGithubManifestsAndComparesVersions() {
+    // GitHub repo URL normalization
+    assertEquals(
+      "https://api.github.com/repos/raseldev/sms-sender/releases/latest",
+      com.example.automation.AppUpdateManager.normalizeUpdateCheckUrl(
+        "https://github.com/raseldev/sms-sender"
+      ),
+    )
+    assertEquals(
+      "https://api.github.com/repos/raseldev/sms-sender/releases/latest",
+      com.example.automation.AppUpdateManager.normalizeUpdateCheckUrl(
+        "github.com/raseldev/sms-sender/releases"
+      ),
+    )
+    assertEquals(
+      "https://example.com/update.json",
+      com.example.automation.AppUpdateManager.normalizeUpdateCheckUrl("example.com/update.json"),
+    )
+
+    // Hidden default update URL fallback & custom override
+    assertTrue(com.example.automation.AppUpdateManager.DEFAULT_HIDDEN_UPDATE_URL.startsWith("https://"))
+    assertEquals(
+      com.example.automation.AppUpdateManager.DEFAULT_HIDDEN_UPDATE_URL,
+      com.example.automation.AppUpdateManager.resolveEffectiveUpdateUrl(""),
+    )
+    assertEquals(
+      "https://custom.example.com/update.json",
+      com.example.automation.AppUpdateManager.resolveEffectiveUpdateUrl("custom.example.com/update.json"),
+    )
+
+    // Custom JSON manifest parsing (including SAMPLE_UPDATE_JSON)
+    val customParsed =
+      com.example.automation.AppUpdateManager.parseUpdateManifest(
+        com.example.automation.AppUpdateManager.SAMPLE_UPDATE_JSON
+      )
+    assertEquals(9, customParsed?.versionCode)
+    assertEquals("1.8", customParsed?.versionName)
+    assertEquals("https://example.com/releases/sms-sender-v1.8.apk", customParsed?.updateUrl)
+    assertFalse(customParsed?.isMandatory ?: true)
+    assertEquals("v1.8 (Build 9)", customParsed?.displayVersion)
+
+    // GitHub Releases API JSON parsing prefers .apk asset browser_download_url
+    val githubJson =
+      """
+      {
+        "url": "https://api.github.com/repos/raseldev/sms-sender/releases/123",
+        "html_url": "https://github.com/raseldev/sms-sender/releases/tag/v1.3.0",
+        "tag_name": "v1.3.0",
+        "body": "Faster OTP routing\nBug fixes",
+        "assets": [
+          {
+            "name": "checksums.txt",
+            "browser_download_url": "https://github.com/raseldev/sms-sender/releases/download/v1.3.0/checksums.txt"
+          },
+          {
+            "name": "sms-sender-v1.3.0.apk",
+            "browser_download_url": "https://github.com/raseldev/sms-sender/releases/download/v1.3.0/sms-sender-v1.3.0.apk"
+          }
+        ]
+      }
+      """
+        .trimIndent()
+    val ghParsed = com.example.automation.AppUpdateManager.parseUpdateManifest(githubJson)
+    assertEquals(0, ghParsed?.versionCode)
+    assertEquals("v1.3.0", ghParsed?.versionName)
+    assertEquals(
+      "https://github.com/raseldev/sms-sender/releases/download/v1.3.0/sms-sender-v1.3.0.apk",
+      ghParsed?.updateUrl,
+    )
+    assertTrue(ghParsed?.changelog?.contains("Faster OTP routing") == true)
+
+    // Invalid manifest returns null
+    assertEquals(null, com.example.automation.AppUpdateManager.parseUpdateManifest("not json"))
+    assertEquals(
+      null,
+      com.example.automation.AppUpdateManager.parseUpdateManifest("""{"versionCode": 3}"""),
+    )
+
+    // Version comparison (versionCode & semver)
+    assertTrue(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.1", 3, "1.2"))
+    assertFalse(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.1", 2, "1.1"))
+    assertFalse(com.example.automation.AppUpdateManager.isNewerVersion(3, "1.2", 2, "1.1"))
+    assertTrue(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.1", 0, "v1.2"))
+    assertTrue(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.2", 0, "1.10.0"))
+    assertFalse(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.10", 0, "1.2"))
+
+    // Bilingual update, AI, & developer strings format cleanly
+    listOf(com.example.ui.strings.AppStrings.Bengali, com.example.ui.strings.AppStrings.English)
+      .forEach { s ->
+        assertTrue(s.appUpdateSectionTitle.isNotBlank())
+        assertTrue(s.updateHiddenDefaultActiveLabel.isNotBlank())
+        assertTrue(s.aiAssistantTitle.isNotBlank())
+        assertTrue(s.aiAnalyzeBtn.isNotBlank())
+        assertTrue(s.aiGenerateBtn.isNotBlank())
+        assertTrue(s.authDemoSignInBtn.isNotBlank())
+        assertTrue(s.demoModeTitle.isNotBlank())
+        assertTrue(s.demoUpgradeGoogleBtn.isNotBlank())
+        assertTrue(s.developerSectionTitle.isNotBlank())
+        assertTrue(String.format(s.updateAvailableTitleFormat, "v1.2").contains("v1.2"))
+        assertTrue(String.format(s.dashUpdateBannerTitleFormat, "v1.2").contains("v1.2"))
+        assertTrue(String.format(s.updateFoundToastFormat, "v1.2").contains("v1.2"))
+        assertTrue(String.format(s.updateCheckFailedToastFormat, "HTTP 404").contains("HTTP 404"))
+        assertTrue(s.themeSwitchToDarkDesc.isNotBlank())
+        assertTrue(s.themeSwitchToLightDesc.isNotBlank())
+        assertTrue(s.demoTestTitle.isNotBlank())
+        assertTrue(String.format(s.demoTestResultSummaryFormat, 4, 5).contains("4"))
+      }
+  }
+
+  @Test
+  fun automationDemoRunner_andDeveloperDefaults_workAccurately() {
+    assertEquals("মোঃ মনিরুজ্জামান রাসেল", com.example.data.DeveloperInfo().name)
+
+    val readySystem =
+      com.example.ui.SystemReadiness(
+        isWhatsAppInstalled = true,
+        isNetworkAvailable = true,
+        isAccessibilityEnabled = true,
+        canScheduleExactAlarms = true,
+        hasReceiveSmsPermission = true,
+        hasReadSmsPermission = true,
+      )
+    val rule =
+      SmsForwardRuleEntity(
+        id = 1L,
+        ruleName = "bKash Alerts",
+        targetName = "Admin",
+        targetPhone = "8801712345678",
+        senderFilter = "bKash",
+        keywordFilter = "OTP",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        isEnabled = true,
+      )
+    val profile =
+      com.example.data.ExtensionProfileEntity(
+        id = 1L,
+        profileName = "Profile 1",
+        pairingCode = "PAIR-101",
+        webhookUrl = "https://api.example.com/otp/{{pairingCode}}",
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        senderFilter = "bKash",
+        onlyOtpMessages = true,
+        isEnabled = true,
+      )
+
+    val report =
+      com.example.automation.AutomationDemoRunner.runDiagnostic(
+        sampleSender = "bKash",
+        sampleMessage = "Your bKash OTP is 482910",
+        sampleSimSlot = 1,
+        readiness = readySystem,
+        smsRules = listOf(rule),
+        extensionProfiles = listOf(profile),
+        defaultExtensionWebhookUrl = "",
+        webhookRequestConfig = com.example.data.WebhookRequestConfig(),
+        isBengali = true,
+      )
+
+    assertEquals("482910", report.extractedOtp)
+    assertEquals(5, report.items.size)
+    assertEquals(5, report.passedCount)
+
+    // Demo email login validation
+    assertTrue(com.example.ui.isValidDemoEmail(com.example.ui.DEFAULT_DEMO_EMAIL))
+    assertTrue(com.example.ui.isValidDemoEmail("tester+1@example.org"))
+    assertFalse(com.example.ui.isValidDemoEmail(""))
+    assertFalse(com.example.ui.isValidDemoEmail("not-an-email"))
+    assertFalse(com.example.ui.isValidDemoEmail("user@domain"))
+  }
+
+  @Test
+  fun webhookSettings_headerCodecConfigMergeAndEndpointMatchingWorkSafely() {
+    // Header name validation blocks spaces and forbidden hop-by-hop headers
+    assertTrue(com.example.data.WebhookHeaderCodec.isValidHeaderName("X-API-Key"))
+    assertTrue(com.example.data.WebhookHeaderCodec.isValidHeaderName("Authorization"))
+    assertFalse(com.example.data.WebhookHeaderCodec.isValidHeaderName("Host"))
+    assertFalse(com.example.data.WebhookHeaderCodec.isValidHeaderName("Content-Length"))
+    assertFalse(com.example.data.WebhookHeaderCodec.isValidHeaderName("Transfer-Encoding"))
+    assertFalse(com.example.data.WebhookHeaderCodec.isValidHeaderName("Bad Header"))
+
+    // Sensitive header detection and masking
+    assertTrue(com.example.data.WebhookHeaderCodec.isSensitiveHeader("Authorization"))
+    assertTrue(com.example.data.WebhookHeaderCodec.isSensitiveHeader("X-Webhook-Secret"))
+    assertFalse(com.example.data.WebhookHeaderCodec.isSensitiveHeader("X-Source"))
+    assertEquals("Bear••••99", com.example.data.WebhookHeaderCodec.maskValue("Bearer token-99"))
+    assertEquals("••••••", com.example.data.WebhookHeaderCodec.maskValue("abc"))
+
+    // Parse & serialize strips CRLF injection attempts and deduplicates case-insensitively
+    val parsed =
+      com.example.data.WebhookHeaderCodec.parseLines(
+        "X-Source: old\nX-Source: android\nHost: evil.com\nX-Api-Key: secret123\r\n"
+      )
+    assertEquals(2, parsed.size)
+    assertEquals("X-Source", parsed[0].name)
+    assertEquals("android", parsed[0].value)
+    assertEquals("X-Api-Key", parsed[1].name)
+    assertEquals("secret123", parsed[1].value)
+    val serialized = com.example.data.WebhookHeaderCodec.serializeLines(parsed)
+    assertEquals("X-Source: android\nX-Api-Key: secret123", serialized)
+
+    // Merge global + per-endpoint config preserves global auth when enabled and overrides matching keys
+    val globalCfg =
+      com.example.data.WebhookRequestConfig(
+        authHeaderName = "Authorization",
+        secretToken = "Bearer global-tok",
+        customHeadersRaw = "X-Env: prod\nX-Tenant: default",
+        customJsonTemplate = """{"global":"{{otp}}"}""",
+      )
+    val mergedWithGlobal =
+      com.example.automation.WebLinkSender.mergeRequestConfig(
+        globalConfig = globalCfg,
+        extraHeadersRaw = "X-Tenant: billing\nX-Custom: yes",
+        customJsonTemplate = "",
+        useGlobalHeaders = true,
+      )
+    val mergedHeaders = com.example.automation.WebLinkSender.parseCustomHeaders(mergedWithGlobal)
+    assertEquals("Bearer global-tok", mergedHeaders["Authorization"])
+    assertEquals("prod", mergedHeaders["X-Env"])
+    assertEquals("billing", mergedHeaders["X-Tenant"])
+    assertEquals("yes", mergedHeaders["X-Custom"])
+    assertEquals("""{"global":"{{otp}}"}""", mergedWithGlobal.customJsonTemplate)
+
+    val endpointOnly =
+      com.example.automation.WebLinkSender.mergeRequestConfig(
+        globalConfig = globalCfg,
+        extraHeadersRaw = "X-Only: local",
+        customJsonTemplate = """{"msg":"{{rawBody}}"}""",
+        useGlobalHeaders = false,
+      )
+    val onlyHeaders = com.example.automation.WebLinkSender.parseCustomHeaders(endpointOnly)
+    assertEquals(1, onlyHeaders.size)
+    assertEquals("local", onlyHeaders["X-Only"])
+    assertEquals("""{"msg":"{{rawBody}}"}""", endpointOnly.customJsonTemplate)
+
+    // WebhookEndpointEntity matching respects enabled flag, URL validity, SIM slot, sender, and keyword
+    val endpoint =
+      com.example.data.WebhookEndpointEntity(
+        id = 1L,
+        name = "ERP Hook",
+        url = "https://api.example.com/sms",
+        isEnabled = true,
+        simSlotFilter = com.example.data.SimSlotFilter.SIM_1,
+        senderFilter = "bKash,Nagad",
+        keywordFilter = "OTP,code",
+      )
+    assertTrue(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = endpoint,
+        sender = "bKash",
+        body = "Your OTP is 482910",
+        simSlotIndex = 1,
+      )
+    )
+    assertFalse(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = endpoint,
+        sender = "bKash",
+        body = "Your OTP is 482910",
+        simSlotIndex = 2,
+      )
+    )
+    assertFalse(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = endpoint.copy(isEnabled = false),
+        sender = "bKash",
+        body = "Your OTP is 482910",
+        simSlotIndex = 1,
+      )
+    )
+    assertFalse(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = endpoint.copy(url = "javascript:alert(1)"),
+        sender = "bKash",
+        body = "Your OTP is 482910",
+        simSlotIndex = 1,
+      )
+    )
+
+    // Bilingual Webhook Settings screen strings
+    listOf(com.example.ui.strings.AppStrings.Bengali, com.example.ui.strings.AppStrings.English)
+      .forEach { s ->
+        assertTrue(s.webhookScreenTitle.isNotBlank())
+        assertTrue(s.webhookAddEndpointBtn.isNotBlank())
+        assertTrue(s.webhookTestPostBtn.isNotBlank())
+        assertTrue(String.format(s.webhookEndpointsCountFormat, 1, 2).contains("1"))
+        assertTrue(String.format(s.webhookTestSuccessFormat, 200, 120L).contains("200"))
+      }
   }
 }

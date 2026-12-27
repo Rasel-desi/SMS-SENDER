@@ -44,9 +44,18 @@ object WebhookRetryScheduler {
     errorDetail: String,
     incomingSmsId: Long = 0L,
     scheduledMessageId: Long? = null,
+    pairingCode: String = "",
+    profileName: String = "",
+    extraHeadersRaw: String = "",
+    customJsonTemplate: String = "",
     nowMillis: Long = System.currentTimeMillis(),
   ): PendingWebhookRetryEntity {
-    val cleanUrl = WebUrlUtils.normalize(webhookUrl)
+    val cleanUrl =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = webhookUrl,
+        pairingCode = pairingCode,
+        profileName = profileName,
+      )
     return PendingWebhookRetryEntity(
       targetName = targetName,
       webhookUrl = cleanUrl,
@@ -57,6 +66,10 @@ object WebhookRetryScheduler {
       simSlot = simSlot,
       source = source,
       ruleName = ruleName,
+      pairingCode = pairingCode.trim(),
+      profileName = profileName.trim(),
+      extraHeadersRaw = extraHeadersRaw.trim(),
+      customJsonTemplate = customJsonTemplate.trim(),
       originalTimestampMillis = originalTimestampMillis,
       incomingSmsId = incomingSmsId,
       scheduledMessageId = scheduledMessageId?.takeIf { it > 0L },
@@ -84,9 +97,18 @@ object WebhookRetryScheduler {
     errorDetail: String,
     incomingSmsId: Long = 0L,
     scheduledMessageId: Long? = null,
+    pairingCode: String = "",
+    profileName: String = "",
+    extraHeadersRaw: String = "",
+    customJsonTemplate: String = "",
   ): Boolean {
     if (!repository.webhookAutoRetry.first()) return false
-    val cleanUrl = WebUrlUtils.normalize(webhookUrl)
+    val cleanUrl =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = webhookUrl,
+        pairingCode = pairingCode,
+        profileName = profileName,
+      )
     if (!WebUrlUtils.isValid(cleanUrl)) return false
 
     val retryEntity =
@@ -104,6 +126,10 @@ object WebhookRetryScheduler {
         errorDetail = errorDetail,
         incomingSmsId = incomingSmsId,
         scheduledMessageId = scheduledMessageId,
+        pairingCode = pairingCode,
+        profileName = profileName,
+        extraHeadersRaw = extraHeadersRaw,
+        customJsonTemplate = customJsonTemplate,
       )
     repository.enqueueWebhookRetry(retryEntity)
     scheduleNextAlarm(context, repository)
@@ -159,6 +185,7 @@ object WebhookRetryScheduler {
 
     var sentCount = 0
     var failedCount = 0
+    val webhookConfig = repository.getWebhookRequestConfig()
 
     for (item in items) {
       if (!forceAll && !repository.webhookAutoRetry.first()) {
@@ -167,6 +194,17 @@ object WebhookRetryScheduler {
       }
 
       val attemptNum = item.attemptCount + 1
+      val effectiveConfig =
+        if (item.extraHeadersRaw.isNotBlank() || item.customJsonTemplate.isNotBlank()) {
+          WebLinkSender.mergeRequestConfig(
+            globalConfig = webhookConfig,
+            extraHeadersRaw = item.extraHeadersRaw,
+            customJsonTemplate = item.customJsonTemplate,
+            useGlobalHeaders = true,
+          )
+        } else {
+          webhookConfig
+        }
       val result =
         WebLinkSender.send(
           url = item.webhookUrl,
@@ -178,7 +216,10 @@ object WebhookRetryScheduler {
           source = item.source,
           recipientName = item.targetName,
           ruleName = item.ruleName,
+          pairingCode = item.pairingCode,
+          profileName = item.profileName,
           timestampMillis = item.originalTimestampMillis,
+          config = effectiveConfig,
         )
       val attemptTime = System.currentTimeMillis()
 

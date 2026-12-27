@@ -344,6 +344,240 @@ sealed class AppStrings {
   abstract val retryNowBtn: String
   abstract val clearQueueBtn: String
   abstract val webhookRetryNonePendingToast: String
+  abstract val webhookApiConfigTitle: String
+  abstract val webhookApiConfigSubtitle: String
+  abstract val webhookApiConfigBtn: String
+  abstract val webhookApiConfiguredBadge: String
+  abstract val webhookAuthHeaderLabel: String
+  abstract val webhookSecretTokenLabel: String
+  abstract val webhookSecretTokenHint: String
+  abstract val webhookCustomHeadersLabel: String
+  abstract val webhookCustomHeadersHint: String
+  abstract val webhookJsonTemplateLabel: String
+  abstract val webhookJsonTemplateHint: String
+  abstract val webhookPresetDefault: String
+  abstract val webhookPresetExtensionOtp: String
+  abstract val webhookPresetSimpleText: String
+  abstract val webhookInsertPlaceholderLabel: String
+  abstract val webhookJsonPreviewLabel: String
+  abstract val webhookJsonValidLabel: String
+  abstract val webhookJsonInvalidError: String
+  abstract val webhookSaveConfigBtn: String
+  abstract val webhookResetConfigBtn: String
+  abstract val webhookConfigSavedToast: String
+  abstract val statusOnShort: String
+  abstract val statusOffShort: String
+  abstract val dashStatusAutoSendLabel: String
+  abstract val dashStatusSmsLabel: String
+  abstract val dashStatusWhatsAppLabel: String
+  abstract val dashStatusAutoSendDesc: String
+  abstract val dashStatusSmsDesc: String
+  abstract val dashStatusWhatsAppDesc: String
+  abstract val dashReadinessSummaryFormat: String
+  abstract val dashExtensionBannerTitle: String
+  abstract val dashExtensionBannerSubtitle: String
+  abstract val dashExtensionCountFormat: String
+  abstract val newProfileShort: String
+  abstract val tabExtensionProfiles: String
+  abstract val extDefaultServerUrlLabel: String
+  abstract val extDefaultServerUrlHint: String
+  abstract val extSaveServerUrlBtn: String
+  abstract val extServerUrlSavedToast: String
+  abstract val extNewProfileBtn: String
+  abstract val extCreateProfileTitle: String
+  abstract val extEditProfileTitle: String
+  abstract val extProfileNameLabel: String
+  abstract val extProfileNameHint: String
+  abstract val extPairingCodeLabel: String
+  abstract val extPairingCodeHint: String
+  abstract val extProfileWebhookOptionalLabel: String
+  abstract val extProfileWebhookOptionalHint: String
+  abstract val extOnlyOtpTitle: String
+  abstract val extOnlyOtpDesc: String
+  abstract val extOnlyOtpBadge: String
+  abstract val extKeywordFilterLabel: String
+  abstract val extKeywordFilterHint: String
+  abstract val extSaveProfileBtn: String
+  abstract val extTestOtpBtn: String
+  abstract val extTestOtpSentToastFormat: String
+  abstract val extTestOtpMissingUrlToast: String
+  abstract val extEmptyProfilesTitle: String
+  abstract val extEmptyProfilesBody: String
+  abstract val extValidationMissingNameOrCode: String
+  abstract val extSearchHint: String
+  abstract val extRouteTesterTitle: String
+  abstract val extRouteTesterDesc: String
+  abstract val extRouteTesterMatchedFormat: String
+  abstract val extRouteTesterNoMatch: String
+  abstract val extUsingDefaultUrlBadge: String
+  abstract val extOpenSettingsBtn: String
+  abstract val appUpdateSectionTitle: String
+  abstract val appUpdateSubtitle: String
+  abstract val currentVersionLabel: String
+  abstract val checkUpdateBtn: String
+  abstract val checkingUpdateLabel: String
+  abstract val updateUpToDateLabel: String
+  abstract val updateAvailableBadge: String
+  abstract val updateAvailableTitleFormat: String
+  abstract val updateNowBtn: String
+  abstract val updateReleaseNotesLabel: String
+  abstract val updateConfigureUrlBtn: String
+  abstract val updateAutoCheckTitle: String
+  abstract val updateAutoCheckDesc: String
+  abstract val updateUrlDialogTitle: String
+  abstract val updateUrlDialogDesc: String
+  abstract val updateUrlInputLabel: String
+  abstract val updateUrlInputHint: String
+  abstract val updateSampleJsonLabel: String
+  abstract val updateCopySampleJsonBtn: String
+  abstract val updateSaveUrlBtn: String
+  abstract val updateUrlSavedToast: String
+  abstract val updateNotConfiguredTitle: String
+  abstract val updateNotConfiguredDesc: String
+  abstract val updateNotConfiguredToast: String
+  abstract val updateNoInternetError: String
+  abstract val updateUpToDateToast: String
+  abstract val updateFoundToastFormat: String
+  abstract val updateCheckFailedToastFormat: String
+  abstract val updateOpenLinkFailedToast: String
+  abstract val updateMandatoryBadge: String
+  abstract val dashUpdateBannerTitleFormat: String
+  abstract val dashUpdateBannerSubtitle: String
+  abstract val developerSectionTitle: String
+  abstract val developerNameLabel: String
+  abstract val developerRoleLabel: String
+  abstract val developerEmailLabel: String
+  abstract val developerPhoneLabel: String
+  abstract val developerWebsiteLabel: String
+  abstract val developerPackageLabel: String
+  abstract val developerEditBtn: String
+  abstract val developerEditDialogTitle: String
+  abstract val developerSaveBtn: String
+  abstract val developerEmailActionBtn: String
+  abstract val developerCallActionBtn: String
+  abstract val developerWebsiteActionBtn: String
+  abstract val developerInfoSavedToast: String
+  abstract val developerActionUnavailableToast: String
+  abstract val themeSwitchToDarkDesc: String
+  abstract val themeSwitchToLightDesc: String
+  abstract val developedByLabel: String
+  abstract val demoTestTitle: String
+  abstract val demoTestSubtitle: String
+  abstract val demoTestShortBtn: String
+  abstract val demoTestRunBtn: String
+  abstract val demoTestPresetBkash: String
+  abstract val demoTestPresetExtension: String
+  abstract val demoTestPresetGeneral: String
+  abstract val demoTestResultSummaryFormat: String
+  abstract val demoTestTriggerNotifBtn: String
+  abstract val demoTestOpenQuickSendBtn: String
+  abstract val demoTestNotifSentToast: String
+  abstract val demoTestCompletedToastFormat: String
+  abstract val demoTestExtractedOtpLabel: String
+  abstract val demoTestNoOtpLabel: String
+  abstract val demoTestLogNotice: String
+  abstract val authWelcomeTitle: String
+  abstract val authWelcomeSubtitle: String
+  abstract val authFeatureRules: String
+  abstract val authFeatureOtpProfiles: String
+  abstract val authFeaturePrivate: String
+  abstract val authSignInGoogleBtn: String
+  abstract val authSigningInLabel: String
+  abstract val authCancelledMsg: String
+  abstract val cloudSyncSectionTitle: String
+  abstract val cloudSyncSubtitle: String
+  abstract val cloudConnectedBadge: String
+  abstract val cloudConnectingBadge: String
+  abstract val cloudRulesCountLabel: String
+  abstract val cloudProfilesCountLabel: String
+  abstract val cloudContactsCountLabel: String
+  abstract val cloudBackupBtn: String
+  abstract val cloudRestoreBtn: String
+  abstract val cloudSignOutBtn: String
+  abstract val cloudSyncingLabel: String
+  abstract val cloudBackupSuccessFormat: String
+  abstract val cloudRestoreSuccessFormat: String
+  abstract val cloudRestoreEmptyMsg: String
+  abstract val cloudSyncErrorFormat: String
+  abstract val updateHiddenDefaultActiveLabel: String
+  abstract val aiAssistantTitle: String
+  abstract val aiAssistantSubtitle: String
+  abstract val aiAssistantOpenBtn: String
+  abstract val aiTabAnalyzeSms: String
+  abstract val aiTabWriteMessage: String
+  abstract val aiAnalyzeInputLabel: String
+  abstract val aiAnalyzeInputHint: String
+  abstract val aiAnalyzeBtn: String
+  abstract val aiWriterInputLabel: String
+  abstract val aiWriterInputHint: String
+  abstract val aiGenerateBtn: String
+  abstract val aiThinkingLabel: String
+  abstract val aiCategoryLabel: String
+  abstract val aiSummaryLabel: String
+  abstract val aiSuggestedFilterLabel: String
+  abstract val aiSecurityNoteLabel: String
+  abstract val aiQuickPromptReminder: String
+  abstract val aiQuickPromptGreeting: String
+  abstract val aiQuickPromptOtpFilter: String
+  abstract val aiRecentSmsPickLabel: String
+  abstract val authOrDemoDivider: String
+  abstract val authDemoEmailLabel: String
+  abstract val authDemoEmailHint: String
+  abstract val authDemoQuickFillBtn: String
+  abstract val authDemoSignInBtn: String
+  abstract val authDemoHelperNote: String
+  abstract val authDemoInvalidEmailError: String
+  abstract val demoModeTitle: String
+  abstract val demoModeBadge: String
+  abstract val demoModeSubtitle: String
+  abstract val demoUpgradeGoogleBtn: String
+  abstract val webhookScreenTitle: String
+  abstract val webhookScreenSubtitle: String
+  abstract val webhookOpenSettingsBtn: String
+  abstract val webhookEndpointsSectionTitle: String
+  abstract val webhookEndpointsCountFormat: String
+  abstract val webhookAddEndpointBtn: String
+  abstract val webhookEditEndpointTitle: String
+  abstract val webhookNewEndpointTitle: String
+  abstract val webhookEmptyTitle: String
+  abstract val webhookEmptySubtitle: String
+  abstract val webhookEndpointNameLabel: String
+  abstract val webhookEndpointNameHint: String
+  abstract val webhookEndpointUrlLabel: String
+  abstract val webhookEndpointUrlHint: String
+  abstract val webhookHttpsWarningText: String
+  abstract val webhookInvalidUrlError: String
+  abstract val webhookUseGlobalHeadersTitle: String
+  abstract val webhookUseGlobalHeadersDesc: String
+  abstract val webhookEndpointHeadersTitle: String
+  abstract val webhookGlobalHeadersTitle: String
+  abstract val webhookGlobalHeadersSubtitle: String
+  abstract val webhookHeaderNameLabel: String
+  abstract val webhookHeaderValueLabel: String
+  abstract val webhookAddHeaderBtn: String
+  abstract val webhookInvalidHeaderNameError: String
+  abstract val webhookEmptyHeadersHint: String
+  abstract val webhookHeadersCountFormat: String
+  abstract val webhookTestPostBtn: String
+  abstract val webhookTestingLabel: String
+  abstract val webhookTestSuccessFormat: String
+  abstract val webhookTestFailedFormat: String
+  abstract val webhookLastHttpBadgeFormat: String
+  abstract val webhookDeliveredCountFormat: String
+  abstract val webhookEndpointSavedToast: String
+  abstract val webhookEndpointDeletedToast: String
+  abstract val webhookDeleteEndpointTitle: String
+  abstract val webhookDeleteEndpointMessageFormat: String
+  abstract val webhookFiltersOptionalTitle: String
+  abstract val webhookOverrideJsonTitle: String
+  abstract val webhookOverrideJsonHint: String
+  abstract val webhookRetrySectionTitle: String
+  abstract val webhookRetryNowBtn: String
+  abstract val webhookClearQueueBtn: String
+  abstract val webhookBackContentDesc: String
+  abstract val webhookMethodPostBadge: String
+  abstract val webhookGlobalHeadersIncludedBadge: String
+  abstract val webhookEndpointOnlyHeadersBadge: String
 
   fun repeatLabel(mode: RepeatMode): String =
     when (mode) {
@@ -449,7 +683,7 @@ sealed class AppStrings {
     get() = tabHome == "হোম"
 
   object Bengali : AppStrings() {
-    override val appTitle = "SMS- Sender"
+    override val appTitle = "Sms Sender"
     override val subtitleTagline = "স্বয়ংক্রিয় মেসেজ ও SMS ফরওয়ার্ডার"
     override val tabHome = "হোম"
     override val tabAutomate = "অটো"
@@ -804,10 +1038,275 @@ sealed class AppStrings {
     override val retryNowBtn = "এখনই পাঠান"
     override val clearQueueBtn = "কিউ মুছুন"
     override val webhookRetryNonePendingToast = "পুনরায় পাঠানোর মতো কোনো মেসেজ অপেক্ষমান নেই"
+    override val webhookApiConfigTitle = "ওয়েব লিংক ও এক্সটেনশন API সেটিংস"
+    override val webhookApiConfigSubtitle =
+      "আপনার ওয়েব এক্সটেনশন বা সার্ভারের জন্য সিক্রেট টোকেন, কাস্টম হেডার এবং নির্দিষ্ট JSON ফরম্যাট সেট করুন।"
+    override val webhookApiConfigBtn = "হেডার ও JSON সেট করুন"
+    override val webhookApiConfiguredBadge = "কাস্টম API চালু"
+    override val webhookAuthHeaderLabel = "অথেনটিকেশন হেডার নাম"
+    override val webhookSecretTokenLabel = "সিক্রেট টোকেন / API Key (ঐচ্ছিক)"
+    override val webhookSecretTokenHint = "যেমন: Bearer your_secret_token"
+    override val webhookCustomHeadersLabel = "অতিরিক্ত কাস্টম হেডার (প্রতি লাইনে একটি)"
+    override val webhookCustomHeadersHint = "যেমন:\nX-Extension-Id: my-chrome-ext\nX-Source: android"
+    override val webhookJsonTemplateLabel = "কাস্টম JSON ফরম্যাট (ফাঁকা রাখলে ডিফল্ট যাবে)"
+    override val webhookJsonTemplateHint = "{\"sender\":\"{{sender}}\",\"otp\":\"{{otp}}\"}"
+    override val webhookPresetDefault = "ডিফল্ট JSON"
+    override val webhookPresetExtensionOtp = "এক্সটেনশন + OTP"
+    override val webhookPresetSimpleText = "সহজ টেক্সট"
+    override val webhookInsertPlaceholderLabel = "ভ্যারিয়েবল যুক্ত করতে চাপুন"
+    override val webhookJsonPreviewLabel = "লাইভ JSON প্রিভিউ"
+    override val webhookJsonValidLabel = "সঠিক JSON"
+    override val webhookJsonInvalidError = "JSON ফরম্যাটটি সঠিক নয় — অনুগ্রহ করে ব্র্যাকেট বা কোটেশন ঠিক করুন"
+    override val webhookSaveConfigBtn = "API সেটিংস সেভ করুন"
+    override val webhookResetConfigBtn = "ডিফল্ট করুন"
+    override val webhookConfigSavedToast = "ওয়েব লিংক API ও JSON সেটিংস সেভ হয়েছে"
+    override val statusOnShort = "চালু"
+    override val statusOffShort = "বন্ধ"
+    override val dashStatusAutoSendLabel = "অটো-সেন্ড"
+    override val dashStatusSmsLabel = "SMS"
+    override val dashStatusWhatsAppLabel = "WhatsApp"
+    override val dashStatusAutoSendDesc =
+      "অটো-সেন্ড (Accessibility Service): চালু থাকলে WhatsApp বা Telegram-এ মেসেজ খোলার পর হাতের স্পর্শ ছাড়াই নিজে থেকেই Send বাটনে চাপ দেয়।"
+    override val dashStatusSmsDesc =
+      "SMS অনুমতি (READ & RECEIVE SMS): চালু থাকলে আপনার ফোনের সিম ১ ও সিম ২-এ আসা নতুন SMS ও OTP অ্যাপ সাথে সাথে ধরে অটো ফরওয়ার্ড করতে পারে।"
+    override val dashStatusWhatsAppDesc =
+      "WhatsApp স্ট্যাটাস: আপনার ফোনে WhatsApp / WA Business ইনস্টল আছে কিনা তা দেখায়, যাতে অটো মেসেজ ও SMS ফরওয়ার্ড WhatsApp-এ পাঠানো যায়।"
+    override val dashReadinessSummaryFormat = "%d/%d প্রস্তুত"
+    override val dashExtensionBannerTitle = "মাল্টি-প্রোফাইল OTP রাউটার"
+    override val dashExtensionBannerSubtitle =
+      "পিয়ারিং কোড দিয়ে প্রতিটি ব্রাউজার প্রোফাইলে আলাদা নির্দিষ্ট OTP পাঠান"
+    override val dashExtensionCountFormat = "%dটি সক্রিয় প্রোফাইল"
+    override val newProfileShort = "OTP প্রোফাইল"
+    override val tabExtensionProfiles = "প্রোফাইল"
+    override val extDefaultServerUrlLabel = "এক্সটেনশন সার্ভার ওয়েব লিংক (সব প্রোফাইলের জন্য)"
+    override val extDefaultServerUrlHint = "https://your-server.com/api/otp অথবা .../otp/{{pairingCode}}"
+    override val extSaveServerUrlBtn = "লিংক সেভ"
+    override val extServerUrlSavedToast = "এক্সটেনশন সার্ভার লিংক সেভ হয়েছে"
+    override val extNewProfileBtn = "নতুন প্রোফাইল"
+    override val extCreateProfileTitle = "নতুন এক্সটেনশন প্রোফাইল"
+    override val extEditProfileTitle = "এক্সটেনশন প্রোফাইল সম্পাদনা"
+    override val extProfileNameLabel = "প্রোফাইলের নাম"
+    override val extProfileNameHint = "যেমন: Profile 1 - Dhaka / Account A"
+    override val extPairingCodeLabel = "পিয়ারিং কোড (Pairing Code)"
+    override val extPairingCodeHint = "যেমন: PAIR-101 বা এক্সটেনশনের কোড"
+    override val extProfileWebhookOptionalLabel = "আলাদা ওয়েব লিংক (ঐচ্ছিক)"
+    override val extProfileWebhookOptionalHint =
+      "ফাঁকা রাখলে উপরের ডিফল্ট সার্ভার লিংক ব্যবহার হবে। চাইলে {{pairingCode}} বসাতে পারেন।"
+    override val extOnlyOtpTitle = "শুধুমাত্র OTP মেসেজ পাঠান"
+    override val extOnlyOtpDesc =
+      "চালু থাকলে মেসেজে ৪-৮ সংখ্যার OTP কোড থাকলেই কেবল এই প্রোফাইলে যাবে (প্রমোশনাল SMS বাদ পড়বে)"
+    override val extOnlyOtpBadge = "শুধু OTP"
+    override val extKeywordFilterLabel = "নির্দিষ্ট প্রোফাইল চেনার শব্দ / নম্বর (ঐচ্ছিক)"
+    override val extKeywordFilterHint =
+      "যেমন: 01711, BGDC123, Rahat (একই সিমে একাধিক প্রোফাইল আলাদা করতে কমা দিয়ে লিখুন)"
+    override val extSaveProfileBtn = "প্রোফাইল সেভ করুন"
+    override val extTestOtpBtn = "টেস্ট OTP"
+    override val extTestOtpSentToastFormat = "'%s' [%s]-এ টেস্ট OTP (482910) সফলভাবে পাঠানো হয়েছে"
+    override val extTestOtpMissingUrlToast =
+      "প্রথমে উপরে এক্সটেনশন সার্ভার লিংক অথবা প্রোফাইলের নিজস্ব ওয়েব লিংক সেট করুন"
+    override val extEmptyProfilesTitle = "কোনো এক্সটেনশন প্রোফাইল যুক্ত করা নেই"
+    override val extEmptyProfilesBody =
+      "প্রতিটি ব্রাউজার প্রোফাইলের জন্য আলাদা পিয়ারিং কোড ও সিম/শব্দ ফিল্টার সেট করুন। তাহলে নির্দিষ্ট প্রোফাইলের OTP শুধুমাত্র সেই প্রোফাইলেই যাবে।"
+    override val extValidationMissingNameOrCode =
+      "অনুগ্রহ করে প্রোফাইলের নাম এবং পিয়ারিং কোড উভয়ই লিখুন"
+    override val extSearchHint = "প্রোফাইল নাম, পিয়ারিং কোড বা শব্দ খুঁজুন..."
+    override val extRouteTesterTitle = "লাইভ OTP রাউট টেস্টার"
+    override val extRouteTesterDesc =
+      "নমুনা সিম ও SMS লিখে এখনই দেখুন কোন প্রোফাইল ও পিয়ারিং কোডে OTP যাবে।"
+    override val extRouteTesterMatchedFormat = "যাবে → %s"
+    override val extRouteTesterNoMatch = "কোনো সক্রিয় প্রোফাইলের শর্ত মেলেনি"
+    override val extUsingDefaultUrlBadge = "ডিফল্ট সার্ভার"
+    override val extOpenSettingsBtn = "সেটিংসে যান"
+    override val appUpdateSectionTitle = "অ্যাপ আপডেট"
+    override val appUpdateSubtitle =
+      "অ্যাপের নতুন ভার্সন এলে এখান থেকেই চেক করে সরাসরি আপডেট ডাউনলোড ও ইনস্টল করতে পারবেন।"
+    override val currentVersionLabel = "বর্তমান ভার্সন"
+    override val checkUpdateBtn = "আপডেট চেক করুন"
+    override val checkingUpdateLabel = "নতুন আপডেট খোঁজা হচ্ছে..."
+    override val updateUpToDateLabel = "আপনার অ্যাপটি সর্বশেষ ভার্সনে আছে"
+    override val updateAvailableBadge = "নতুন আপডেট"
+    override val updateAvailableTitleFormat = "নতুন ভার্সন %s পাওয়া গেছে"
+    override val updateNowBtn = "এখনই আপডেট করুন"
+    override val updateReleaseNotesLabel = "নতুন যা যুক্ত হয়েছে"
+    override val updateConfigureUrlBtn = "আপডেট লিংক সেট করুন"
+    override val updateAutoCheckTitle = "অ্যাপ খোলার সময় অটো আপডেট চেক"
+    override val updateAutoCheckDesc =
+      "ইন্টারনেট চালু থাকলে অ্যাপ খোলার সাথে সাথে নতুন ভার্সন আছে কিনা পরীক্ষা করবে"
+    override val updateUrlDialogTitle = "অ্যাপ আপডেট সোর্স লিংক"
+    override val updateUrlDialogDesc =
+      "আপনার JSON আপডেট ফাইল লিংক অথবা GitHub Repository / Release লিংক দিন। নতুন ভার্সন প্রকাশ করলেই অ্যাপ নিজে থেকেই আপডেট দেখাবে।"
+    override val updateUrlInputLabel = "আপডেট JSON বা GitHub লিংক"
+    override val updateUrlInputHint = "https://github.com/user/repo অথবা .../update.json"
+    override val updateSampleJsonLabel = "নমুনা update.json ফরম্যাট"
+    override val updateCopySampleJsonBtn = "নমুনা JSON কপি"
+    override val updateSaveUrlBtn = "সেভ ও চেক করুন"
+    override val updateUrlSavedToast = "আপডেট লিংক সেভ হয়েছে"
+    override val updateNotConfiguredTitle = "আপডেট লিংক সেট করা হয়নি"
+    override val updateNotConfiguredDesc =
+      "নিচের 'আপডেট লিংক সেট করুন' বাটনে চাপ দিয়ে আপনার সার্ভারের update.json বা GitHub Release লিংক যুক্ত করুন।"
+    override val updateNotConfiguredToast = "প্রথমে একটি আপডেট JSON বা GitHub লিংক সেট করুন"
+    override val updateNoInternetError = "ইন্টারনেট সংযোগ নেই — সংযোগ চালু করে আবার চেষ্টা করুন"
+    override val updateUpToDateToast = "আপনার অ্যাপটি ইতিমধ্যেই সর্বশেষ ভার্সনে আছে"
+    override val updateFoundToastFormat = "নতুন আপডেট %s পাওয়া গেছে!"
+    override val updateCheckFailedToastFormat = "আপডেট চেক ব্যর্থ হয়েছে: %s"
+    override val updateOpenLinkFailedToast = "আপডেট লিংক খোলা যায়নি"
+    override val updateMandatoryBadge = "জরুরি আপডেট"
+    override val dashUpdateBannerTitleFormat = "নতুন আপডেট %s প্রস্তুত!"
+    override val dashUpdateBannerSubtitle = "সর্বশেষ ফিচার ও ফিক্স পেতে এখনই আপডেট করুন"
+    override val developerSectionTitle = "ডেভেলপার পরিচিতি"
+    override val developerNameLabel = "ডেভেলপারের নাম"
+    override val developerRoleLabel = "পদবি / বিবরণ"
+    override val developerEmailLabel = "ইমেইল"
+    override val developerPhoneLabel = "ফোন / WhatsApp (ঐচ্ছিক)"
+    override val developerWebsiteLabel = "ওয়েবসাইট / পোর্টফোলিও (ঐচ্ছিক)"
+    override val developerPackageLabel = "অ্যাপ আইডি"
+    override val developerEditBtn = "সম্পাদনা"
+    override val developerEditDialogTitle = "ডেভেলপার তথ্য সম্পাদনা"
+    override val developerSaveBtn = "তথ্য সেভ করুন"
+    override val developerEmailActionBtn = "ইমেইল করুন"
+    override val developerCallActionBtn = "কল / সাপোর্ট"
+    override val developerWebsiteActionBtn = "ওয়েবসাইট"
+    override val developerInfoSavedToast = "ডেভেলপার তথ্য সেভ হয়েছে"
+    override val developerActionUnavailableToast = "এই অ্যাকশন খোলার অ্যাপ পাওয়া যায়নি"
+    override val themeSwitchToDarkDesc = "ডার্ক থিম চালু করুন"
+    override val themeSwitchToLightDesc = "লাইট থিম চালু করুন"
+    override val developedByLabel = "ডেভেলপার"
+    override val demoTestTitle = "অটোমেশন ডেমো টেস্ট"
+    override val demoTestSubtitle =
+      "কোনো আসল খরচ বা ঝুঁকি ছাড়াই SMS নিয়ম, OTP এক্সট্রাকশন, প্রোফাইল রাউটিং এবং ওয়েব লিংক JSON যাচাই করুন।"
+    override val demoTestShortBtn = "ডেমো টেস্ট"
+    override val demoTestRunBtn = "ডেমো টেস্ট চালান"
+    override val demoTestPresetBkash = "bKash OTP"
+    override val demoTestPresetExtension = "এক্সটেনশন OTP"
+    override val demoTestPresetGeneral = "সাধারণ SMS"
+    override val demoTestResultSummaryFormat = "ফলাফল: %d / %d ধাপ সফল"
+    override val demoTestTriggerNotifBtn = "টেস্ট নোটিফিকেশন"
+    override val demoTestOpenQuickSendBtn = "লাইভ মেসেজ টেস্ট"
+    override val demoTestNotifSentToast = "ডেমো নোটিফিকেশন পাঠানো হয়েছে"
+    override val demoTestCompletedToastFormat = "ডেমো টেস্ট সম্পন্ন: %d / %d ধাপ সফল"
+    override val demoTestExtractedOtpLabel = "শনাক্তকৃত OTP"
+    override val demoTestNoOtpLabel = "পাওয়া যায়নি"
+    override val demoTestLogNotice = "ডেমো টেস্ট রিপোর্ট লগে সংরক্ষণ করা হয়েছে"
+    override val authWelcomeTitle = "ক্লাউড সিঙ্কসহ নিরাপদ SMS অটোমেশন"
+    override val authWelcomeSubtitle =
+      "আপনার SMS নিয়ম, এক্সটেনশন OTP প্রোফাইল এবং কন্টাক্টগুলো নিরাপদে ক্লাউডে সংরক্ষণ ও রিস্টোর করতে Google অ্যাকাউন্ট দিয়ে সাইন ইন করুন।"
+    override val authFeatureRules = "SMS ফরওয়ার্ড নিয়ম ও ওয়েব লিংক ব্যাকআপ"
+    override val authFeatureOtpProfiles = "মাল্টি-প্রোফাইল OTP পেয়ারিং কোড সিঙ্ক"
+    override val authFeaturePrivate = "শুধুমাত্র আপনার নিজস্ব Google অ্যাকাউন্টে সুরক্ষিত"
+    override val authSignInGoogleBtn = "Google দিয়ে সাইন ইন করুন"
+    override val authSigningInLabel = "সাইন ইন হচ্ছে..."
+    override val authCancelledMsg = "সাইন ইন বাতিল করা হয়েছে। এগিয়ে যেতে আপনার Google অ্যাকাউন্ট নির্বাচন করুন।"
+    override val cloudSyncSectionTitle = "Firebase ক্লাউড সিঙ্ক ও অ্যাকাউন্ট"
+    override val cloudSyncSubtitle =
+      "আপনার SMS নিয়ম, OTP প্রোফাইল এবং কন্টাক্টগুলো ক্লাউডে ব্যাকআপ রাখুন বা অন্য ফোনে রিস্টোর করুন।"
+    override val cloudConnectedBadge = "ক্লাউড যুক্ত"
+    override val cloudConnectingBadge = "সংযোগ হচ্ছে..."
+    override val cloudRulesCountLabel = "নিয়ম"
+    override val cloudProfilesCountLabel = "প্রোফাইল"
+    override val cloudContactsCountLabel = "কন্টাক্ট"
+    override val cloudBackupBtn = "ক্লাউডে ব্যাকআপ"
+    override val cloudRestoreBtn = "ক্লাউড রিস্টোর"
+    override val cloudSignOutBtn = "সাইন আউট"
+    override val cloudSyncingLabel = "ক্লাউড সিঙ্ক চলছে..."
+    override val cloudBackupSuccessFormat = "ব্যাকআপ সফল: %d নিয়ম, %d প্রোফাইল, %d কন্টাক্ট"
+    override val cloudRestoreSuccessFormat = "রিস্টোর সফল: %d নিয়ম, %d প্রোফাইল, %d কন্টাক্ট যুক্ত হয়েছে"
+    override val cloudRestoreEmptyMsg = "ক্লাউডে কোনো সংরক্ষিত ব্যাকআপ পাওয়া যায়নি"
+    override val cloudSyncErrorFormat = "ক্লাউড সিঙ্ক ব্যর্থ: %s"
+    override val updateHiddenDefaultActiveLabel = "ডিফল্ট সুরক্ষিত আপডেট সার্ভার সক্রিয় আছে"
+    override val aiAssistantTitle = "AI স্মার্ট SMS অ্যাসিস্ট্যান্ট"
+    override val aiAssistantSubtitle =
+      "যেকোনো SMS বিশ্লেষণ করে OTP, ফিল্টার সাজেশন ও অটো মেসেজ তৈরি করুন তাৎক্ষণিকভাবে।"
+    override val aiAssistantOpenBtn = "AI খুলুন"
+    override val aiTabAnalyzeSms = "SMS বিশ্লেষণ"
+    override val aiTabWriteMessage = "মেসেজ লিখুন"
+    override val aiAnalyzeInputLabel = "বিশ্লেষণের জন্য SMS টেক্সট"
+    override val aiAnalyzeInputHint = "যেমন: bKash: Your OTP is 482910. Cash In Tk 1,500..."
+    override val aiAnalyzeBtn = "AI দিয়ে বিশ্লেষণ করুন"
+    override val aiWriterInputLabel = "কী ধরনের মেসেজ বা সহায়তা চান?"
+    override val aiWriterInputHint = "যেমন: অফিসের মিটিং রিমাইন্ডার বা গ্রাহকের শুভেচ্ছা মেসেজ লিখে দাও..."
+    override val aiGenerateBtn = "AI দিয়ে তৈরি করুন"
+    override val aiThinkingLabel = "AI উত্তর তৈরি করছে..."
+    override val aiCategoryLabel = "ধরন"
+    override val aiSummaryLabel = "সারসংক্ষেপ"
+    override val aiSuggestedFilterLabel = "সাজেস্টেড ফিল্টার (সেন্ডার / কীওয়ার্ড)"
+    override val aiSecurityNoteLabel = "নিরাপত্তা নোট"
+    override val aiQuickPromptReminder = "মিটিং রিমাইন্ডার"
+    override val aiQuickPromptGreeting = "ক্লায়েন্ট শুভেচ্ছা"
+    override val aiQuickPromptOtpFilter = "OTP রুল টিপস"
+    override val aiRecentSmsPickLabel = "সাম্প্রতিক SMS থেকে বাছুন"
+    override val authOrDemoDivider = "অথবা ডেমো ইমেইল দিয়ে লগিন"
+    override val authDemoEmailLabel = "ডেমো ইমেইল ঠিকানা"
+    override val authDemoEmailHint = "যেমন: demo@smssender.app"
+    override val authDemoQuickFillBtn = "ডিফল্ট ডেমো ইমেইল"
+    override val authDemoSignInBtn = "ডেমো ইমেইল দিয়ে লগিন করুন"
+    override val authDemoHelperNote =
+      "রিয়েল ইমেইল ছাড়াই অ্যাপের সব SMS অটোমেশন, OTP রাউটার, ডেমো টেস্ট ও AI ফাংশান ব্যবহার করতে পারবেন।"
+    override val authDemoInvalidEmailError =
+      "অনুগ্রহ করে সঠিক ইমেইল ফরম্যাট লিখুন (যেমন: demo@smssender.app)"
+    override val demoModeTitle = "ডেমো অ্যাকাউন্ট সক্রিয়"
+    override val demoModeBadge = "ডেমো মোড"
+    override val demoModeSubtitle =
+      "সব অটোমেশন ও AI ফাংশান লোকাল মোডে চালু আছে। ক্লাউড ব্যাকআপ ও সিঙ্ক চালু করতে চাইলে Google দিয়ে কানেক্ট করুন।"
+    override val demoUpgradeGoogleBtn = "Google ক্লাউড কানেক্ট"
+    override val webhookScreenTitle = "ওয়েববুক সেটিংস"
+    override val webhookScreenSubtitle =
+      "আগত SMS স্বয়ংক্রিয়ভাবে বাহ্যিক ওয়েব সার্ভারে পাঠাতে কাস্টম HTTP POST এন্ডপয়েন্ট ও হেডার সেট করুন।"
+    override val webhookOpenSettingsBtn = "ওয়েববুক সেটিংস"
+    override val webhookEndpointsSectionTitle = "HTTP POST এন্ডপয়েন্টসমূহ"
+    override val webhookEndpointsCountFormat = "%dটি সক্রিয় / %dটি মোট"
+    override val webhookAddEndpointBtn = "নতুন এন্ডপয়েন্ট"
+    override val webhookEditEndpointTitle = "ওয়েববুক এন্ডপয়েন্ট সম্পাদনা"
+    override val webhookNewEndpointTitle = "নতুন HTTP POST এন্ডপয়েন্ট"
+    override val webhookEmptyTitle = "কোনো HTTP POST এন্ডপয়েন্ট যুক্ত করা হয়নি"
+    override val webhookEmptySubtitle =
+      "আপনার সার্ভার, Zapier, n8n, Slack বা কাস্টম API লিংক যুক্ত করুন — SMS এলেই JSON আকারে HTTP POST চলে যাবে।"
+    override val webhookEndpointNameLabel = "এন্ডপয়েন্টের নাম"
+    override val webhookEndpointNameHint = "যেমন: My Server API / Slack Hook"
+    override val webhookEndpointUrlLabel = "HTTP POST এন্ডপয়েন্ট URL"
+    override val webhookEndpointUrlHint = "https://api.example.com/sms-webhook"
+    override val webhookHttpsWarningText =
+      "নিরাপত্তার জন্য HTTPS URL ব্যবহার করা উত্তম (HTTP ডেটা এনক্রিপ্টেড নয়)।"
+    override val webhookInvalidUrlError =
+      "অনুগ্রহ করে সঠিক http:// বা https:// URL লিখুন"
+    override val webhookUseGlobalHeadersTitle = "গ্লোবাল অথ ও হেডার যুক্ত করুন"
+    override val webhookUseGlobalHeadersDesc =
+      "চালু রাখলে গ্লোবাল সিক্রেট টোকেন ও হেডারগুলো এই এন্ডপয়েন্টের সাথে স্বয়ংক্রিয়ভাবে যাবে"
+    override val webhookEndpointHeadersTitle = "এই এন্ডপয়েন্টের কাস্টম HTTP হেডার"
+    override val webhookGlobalHeadersTitle = "গ্লোবাল অথেনটিকেশন ও HTTP হেডার"
+    override val webhookGlobalHeadersSubtitle =
+      "সব ওয়েববুক ও এক্সটেনশন HTTP POST রিকোয়েস্টের সাথে এই হেডারগুলো পাঠানো হবে।"
+    override val webhookHeaderNameLabel = "হেডার নাম"
+    override val webhookHeaderValueLabel = "হেডার ভ্যালু"
+    override val webhookAddHeaderBtn = "হেডার যোগ করুন"
+    override val webhookInvalidHeaderNameError =
+      "সঠিক হেডার নাম দিন (যেমন: X-API-Key, ফাঁকা বা Host/Content-Length নয়)"
+    override val webhookEmptyHeadersHint = "কোনো কাস্টম হেডার যুক্ত করা হয়নি"
+    override val webhookHeadersCountFormat = "%dটি হেডার"
+    override val webhookTestPostBtn = "টেস্ট POST"
+    override val webhookTestingLabel = "পাঠানো হচ্ছে..."
+    override val webhookTestSuccessFormat = "সফল • HTTP %d (%d ms)"
+    override val webhookTestFailedFormat = "ব্যর্থ • %s (%d ms)"
+    override val webhookLastHttpBadgeFormat = "HTTP %d"
+    override val webhookDeliveredCountFormat = "%dটি পাঠানো হয়েছে"
+    override val webhookEndpointSavedToast = "ওয়েববুক এন্ডপয়েন্ট সেভ হয়েছে"
+    override val webhookEndpointDeletedToast = "ওয়েববুক এন্ডপয়েন্ট মুছে ফেলা হয়েছে"
+    override val webhookDeleteEndpointTitle = "এন্ডপয়েন্ট মুছে ফেলবেন?"
+    override val webhookDeleteEndpointMessageFormat =
+      "\"%s\" এন্ডপয়েন্টটি মুছে ফেললে এতে আর স্বয়ংক্রিয়ভাবে SMS ফরওয়ার্ড হবে না।"
+    override val webhookFiltersOptionalTitle = "সিম ও SMS ফিল্টার (ঐচ্ছিক)"
+    override val webhookOverrideJsonTitle = "কাস্টম JSON বডি ওভাররাইড (ঐচ্ছিক)"
+    override val webhookOverrideJsonHint = "ফাঁকা রাখলে গ্লোবাল JSON টেমপ্লেট ব্যবহৃত হবে"
+    override val webhookRetrySectionTitle = "ডেলিভারি ও অটো-রিসেন্ড কিউ"
+    override val webhookRetryNowBtn = "এখনই রিসেন্ড করুন"
+    override val webhookClearQueueBtn = "কিউ মুছুন"
+    override val webhookBackContentDesc = "ফিরে যান"
+    override val webhookMethodPostBadge = "POST"
+    override val webhookGlobalHeadersIncludedBadge = "গ্লোবাল হেডার যুক্ত"
+    override val webhookEndpointOnlyHeadersBadge = "শুধু এন্ডপয়েন্ট হেডার"
   }
 
   object English : AppStrings() {
-    override val appTitle = "SMS- Sender"
+    override val appTitle = "Sms Sender"
     override val subtitleTagline = "Auto Messaging & SMS Forwarder"
     override val tabHome = "Home"
     override val tabAutomate = "Auto"
@@ -1163,6 +1662,271 @@ sealed class AppStrings {
     override val retryNowBtn = "Retry Now"
     override val clearQueueBtn = "Clear Queue"
     override val webhookRetryNonePendingToast = "No pending Web Link retries"
+    override val webhookApiConfigTitle = "Web Link & Extension API Settings"
+    override val webhookApiConfigSubtitle =
+      "Configure a secret token, custom HTTP headers, and custom JSON payload format for your web extension or server."
+    override val webhookApiConfigBtn = "Headers & JSON"
+    override val webhookApiConfiguredBadge = "Custom API Active"
+    override val webhookAuthHeaderLabel = "Auth Header Name"
+    override val webhookSecretTokenLabel = "Secret Token / API Key (optional)"
+    override val webhookSecretTokenHint = "e.g. Bearer your_secret_token"
+    override val webhookCustomHeadersLabel = "Extra Custom Headers (one per line)"
+    override val webhookCustomHeadersHint = "e.g.\nX-Extension-Id: my-chrome-ext\nX-Source: android"
+    override val webhookJsonTemplateLabel = "Custom JSON Payload (leave blank for default)"
+    override val webhookJsonTemplateHint = "{\"sender\":\"{{sender}}\",\"otp\":\"{{otp}}\"}"
+    override val webhookPresetDefault = "Default JSON"
+    override val webhookPresetExtensionOtp = "Extension + OTP"
+    override val webhookPresetSimpleText = "Simple Text"
+    override val webhookInsertPlaceholderLabel = "Tap to insert variable"
+    override val webhookJsonPreviewLabel = "Live JSON Preview"
+    override val webhookJsonValidLabel = "Valid JSON"
+    override val webhookJsonInvalidError = "Invalid JSON syntax — please check braces and quotes"
+    override val webhookSaveConfigBtn = "Save API Settings"
+    override val webhookResetConfigBtn = "Reset"
+    override val webhookConfigSavedToast = "Web Link API & JSON settings saved"
+    override val statusOnShort = "ON"
+    override val statusOffShort = "OFF"
+    override val dashStatusAutoSendLabel = "Auto-Send"
+    override val dashStatusSmsLabel = "SMS"
+    override val dashStatusWhatsAppLabel = "WhatsApp"
+    override val dashStatusAutoSendDesc =
+      "Auto-Send (Accessibility Service): When enabled, it automatically taps the Send button in WhatsApp or Telegram without manual touch."
+    override val dashStatusSmsDesc =
+      "SMS Access (READ & RECEIVE SMS): Allows the app to detect incoming SIM 1 & SIM 2 SMS and OTPs in real time for instant auto-forwarding."
+    override val dashStatusWhatsAppDesc =
+      "WhatsApp Status: Confirms WhatsApp or WhatsApp Business is installed on this phone so scheduled and forwarded messages can be delivered."
+    override val dashReadinessSummaryFormat = "%d/%d Ready"
+    override val dashExtensionBannerTitle = "Multi-Profile OTP Router"
+    override val dashExtensionBannerSubtitle =
+      "Pair each browser profile with its pairing code to route specific OTPs accurately"
+    override val dashExtensionCountFormat = "%d Active Profile(s)"
+    override val newProfileShort = "OTP Profile"
+    override val tabExtensionProfiles = "Profiles"
+    override val extDefaultServerUrlLabel = "Default Extension Server URL (shared by profiles)"
+    override val extDefaultServerUrlHint = "https://your-server.com/api/otp or .../otp/{{pairingCode}}"
+    override val extSaveServerUrlBtn = "Save URL"
+    override val extServerUrlSavedToast = "Default extension server URL saved"
+    override val extNewProfileBtn = "New Profile"
+    override val extCreateProfileTitle = "New Extension Profile"
+    override val extEditProfileTitle = "Edit Extension Profile"
+    override val extProfileNameLabel = "Profile Name"
+    override val extProfileNameHint = "e.g. Profile 1 - Slot A"
+    override val extPairingCodeLabel = "Pairing Code"
+    override val extPairingCodeHint = "e.g. PAIR-101 from browser extension"
+    override val extProfileWebhookOptionalLabel = "Custom Profile URL (optional)"
+    override val extProfileWebhookOptionalHint =
+      "Leave blank to use Default Server URL above. Supports {{pairingCode}} placeholder."
+    override val extOnlyOtpTitle = "Only forward OTP messages"
+    override val extOnlyOtpDesc =
+      "When ON, only messages containing a 4-8 digit OTP code will route to this profile"
+    override val extOnlyOtpBadge = "OTP Only"
+    override val extKeywordFilterLabel = "Profile Match Keywords / Digits (optional)"
+    override val extKeywordFilterHint =
+      "e.g. 01711, BGDC123, AccountA (comma-separated to isolate profiles on same SIM)"
+    override val extSaveProfileBtn = "Save Profile"
+    override val extTestOtpBtn = "Test OTP"
+    override val extTestOtpSentToastFormat = "Test OTP (482910) sent to '%s' [%s]"
+    override val extTestOtpMissingUrlToast =
+      "Set a Default Extension Server URL above or a Custom Profile URL first"
+    override val extEmptyProfilesTitle = "No extension profiles yet"
+    override val extEmptyProfilesBody =
+      "Add a profile with each browser extension's pairing code and SIM/keyword filter so every OTP goes only to its matching profile."
+    override val extValidationMissingNameOrCode =
+      "Please enter both Profile Name and Pairing Code"
+    override val extSearchHint = "Search profile name, pairing code, or keyword..."
+    override val extRouteTesterTitle = "Live OTP Route Tester"
+    override val extRouteTesterDesc =
+      "Enter a sample SIM and SMS/OTP to verify which profile & pairing code will receive it."
+    override val extRouteTesterMatchedFormat = "Routes to → %s"
+    override val extRouteTesterNoMatch = "No active extension profile matched"
+    override val extUsingDefaultUrlBadge = "Default URL"
+    override val extOpenSettingsBtn = "Open Settings"
+    override val appUpdateSectionTitle = "App Updates"
+    override val appUpdateSubtitle =
+      "Check for new app releases directly inside the app and download updates without uninstalling."
+    override val currentVersionLabel = "Installed Version"
+    override val checkUpdateBtn = "Check for Update"
+    override val checkingUpdateLabel = "Checking for updates..."
+    override val updateUpToDateLabel = "You are on the latest version"
+    override val updateAvailableBadge = "Update Ready"
+    override val updateAvailableTitleFormat = "Version %s is available"
+    override val updateNowBtn = "Update Now"
+    override val updateReleaseNotesLabel = "What's New"
+    override val updateConfigureUrlBtn = "Set Update Source"
+    override val updateAutoCheckTitle = "Auto-check updates on launch"
+    override val updateAutoCheckDesc =
+      "Automatically check for newer releases when the app opens with internet"
+    override val updateUrlDialogTitle = "App Update Source URL"
+    override val updateUrlDialogDesc =
+      "Paste your hosted update.json URL or GitHub Repository / Release URL. Whenever you publish a higher version, the app detects it automatically."
+    override val updateUrlInputLabel = "Update JSON or GitHub URL"
+    override val updateUrlInputHint = "https://github.com/user/repo or .../update.json"
+    override val updateSampleJsonLabel = "Sample update.json format"
+    override val updateCopySampleJsonBtn = "Copy Sample JSON"
+    override val updateSaveUrlBtn = "Save & Check"
+    override val updateUrlSavedToast = "Update source URL saved"
+    override val updateNotConfiguredTitle = "Update source not set"
+    override val updateNotConfiguredDesc =
+      "Tap 'Set Update Source' below to add your update.json link or GitHub repository URL."
+    override val updateNotConfiguredToast = "Please set an update JSON or GitHub URL first"
+    override val updateNoInternetError = "No internet connection — please reconnect and try again"
+    override val updateUpToDateToast = "Your app is already up to date"
+    override val updateFoundToastFormat = "New update %s available!"
+    override val updateCheckFailedToastFormat = "Update check failed: %s"
+    override val updateOpenLinkFailedToast = "Could not open the update link"
+    override val updateMandatoryBadge = "Required"
+    override val dashUpdateBannerTitleFormat = "Update %s Available!"
+    override val dashUpdateBannerSubtitle = "Tap to get the latest improvements and fixes"
+    override val developerSectionTitle = "Developer Details"
+    override val developerNameLabel = "Developer Name"
+    override val developerRoleLabel = "Role / Bio"
+    override val developerEmailLabel = "Email"
+    override val developerPhoneLabel = "Phone / Support (optional)"
+    override val developerWebsiteLabel = "Website / Portfolio (optional)"
+    override val developerPackageLabel = "Package ID"
+    override val developerEditBtn = "Edit"
+    override val developerEditDialogTitle = "Edit Developer Details"
+    override val developerSaveBtn = "Save Details"
+    override val developerEmailActionBtn = "Email"
+    override val developerCallActionBtn = "Call"
+    override val developerWebsiteActionBtn = "Website"
+    override val developerInfoSavedToast = "Developer details saved"
+    override val developerActionUnavailableToast = "No app found to handle this action"
+    override val themeSwitchToDarkDesc = "Switch to Dark Theme"
+    override val themeSwitchToLightDesc = "Switch to Light Theme"
+    override val developedByLabel = "Developed by"
+    override val demoTestTitle = "Automation Demo Test"
+    override val demoTestSubtitle =
+      "Safely test SMS rules, OTP detection, extension profile routing, and JSON payload without sending real SMS."
+    override val demoTestShortBtn = "Demo Test"
+    override val demoTestRunBtn = "Run Demo Test"
+    override val demoTestPresetBkash = "bKash OTP"
+    override val demoTestPresetExtension = "Extension OTP"
+    override val demoTestPresetGeneral = "General SMS"
+    override val demoTestResultSummaryFormat = "Result: %d / %d checks passed"
+    override val demoTestTriggerNotifBtn = "Test Notification"
+    override val demoTestOpenQuickSendBtn = "Live Send Test"
+    override val demoTestNotifSentToast = "Demo notification posted"
+    override val demoTestCompletedToastFormat = "Demo test complete: %d / %d checks passed"
+    override val demoTestExtractedOtpLabel = "Extracted OTP"
+    override val demoTestNoOtpLabel = "None found"
+    override val demoTestLogNotice = "Demo test report saved to Logs"
+    override val authWelcomeTitle = "Secure SMS Automation with Cloud Sync"
+    override val authWelcomeSubtitle =
+      "Sign in with your Google account to safely back up and restore your SMS forwarding rules, multi-profile OTP routers, and contacts."
+    override val authFeatureRules = "Backup SMS rules & Web Link endpoints"
+    override val authFeatureOtpProfiles = "Sync multi-profile OTP pairing codes"
+    override val authFeaturePrivate = "Strictly private to your Google account"
+    override val authSignInGoogleBtn = "Sign in with Google"
+    override val authSigningInLabel = "Signing in..."
+    override val authCancelledMsg = "Sign-in was cancelled. Please select a Google account to continue."
+    override val cloudSyncSectionTitle = "Firebase Cloud Sync & Account"
+    override val cloudSyncSubtitle =
+      "Back up your SMS rules, extension OTP profiles, and contacts to the cloud or restore them anytime."
+    override val cloudConnectedBadge = "Cloud Connected"
+    override val cloudConnectingBadge = "Connecting..."
+    override val cloudRulesCountLabel = "Rules"
+    override val cloudProfilesCountLabel = "Profiles"
+    override val cloudContactsCountLabel = "Contacts"
+    override val cloudBackupBtn = "Backup to Cloud"
+    override val cloudRestoreBtn = "Restore Cloud"
+    override val cloudSignOutBtn = "Sign Out"
+    override val cloudSyncingLabel = "Syncing with Firebase..."
+    override val cloudBackupSuccessFormat = "Backup complete: %d rules, %d profiles, %d contacts"
+    override val cloudRestoreSuccessFormat = "Restored %d rules, %d profiles, %d contacts from cloud"
+    override val cloudRestoreEmptyMsg = "No saved cloud backup found for this account yet"
+    override val cloudSyncErrorFormat = "Cloud sync failed: %s"
+    override val updateHiddenDefaultActiveLabel = "Built-in protected update server active"
+    override val aiAssistantTitle = "AI Smart SMS Assistant"
+    override val aiAssistantSubtitle =
+      "Analyze incoming SMS for OTPs & smart filter rules, or draft polished auto-messages instantly."
+    override val aiAssistantOpenBtn = "Open AI"
+    override val aiTabAnalyzeSms = "Analyze SMS"
+    override val aiTabWriteMessage = "Draft Message"
+    override val aiAnalyzeInputLabel = "SMS Text to Analyze"
+    override val aiAnalyzeInputHint = "e.g. bKash: Your OTP is 482910. Cash In Tk 1,500..."
+    override val aiAnalyzeBtn = "Analyze with AI"
+    override val aiWriterInputLabel = "What message or help do you need?"
+    override val aiWriterInputHint = "e.g. Write a polite payment reminder or meeting alert SMS..."
+    override val aiGenerateBtn = "Generate with AI"
+    override val aiThinkingLabel = "Generating response..."
+    override val aiCategoryLabel = "Category"
+    override val aiSummaryLabel = "Summary"
+    override val aiSuggestedFilterLabel = "Suggested Filter (Sender / Keyword)"
+    override val aiSecurityNoteLabel = "Security Note"
+    override val aiQuickPromptReminder = "Meeting Reminder"
+    override val aiQuickPromptGreeting = "Client Greeting"
+    override val aiQuickPromptOtpFilter = "OTP Rule Tips"
+    override val aiRecentSmsPickLabel = "Pick from recent SMS"
+    override val authOrDemoDivider = "OR LOGIN WITH DEMO EMAIL"
+    override val authDemoEmailLabel = "Demo Email Address"
+    override val authDemoEmailHint = "e.g. demo@smssender.app"
+    override val authDemoQuickFillBtn = "Default Demo Email"
+    override val authDemoSignInBtn = "Login with Demo Email"
+    override val authDemoHelperNote =
+      "Use all SMS automation, OTP router, demo test, and AI features right away without a real email."
+    override val authDemoInvalidEmailError =
+      "Please enter a valid email format (e.g. demo@smssender.app)"
+    override val demoModeTitle = "Demo Account Active"
+    override val demoModeBadge = "Demo Mode"
+    override val demoModeSubtitle =
+      "All automation and AI features are running locally. Connect your Google account anytime to enable Cloud Backup & Sync."
+    override val demoUpgradeGoogleBtn = "Connect Google Cloud"
+    override val webhookScreenTitle = "Webhook Settings"
+    override val webhookScreenSubtitle =
+      "Configure custom HTTP POST endpoints, authentication headers, and JSON payloads to forward SMS messages to external web services."
+    override val webhookOpenSettingsBtn = "Webhook Settings"
+    override val webhookEndpointsSectionTitle = "HTTP POST Endpoints"
+    override val webhookEndpointsCountFormat = "%d active / %d total"
+    override val webhookAddEndpointBtn = "Add Endpoint"
+    override val webhookEditEndpointTitle = "Edit Webhook Endpoint"
+    override val webhookNewEndpointTitle = "New HTTP POST Endpoint"
+    override val webhookEmptyTitle = "No HTTP POST endpoints configured"
+    override val webhookEmptySubtitle =
+      "Add your backend API, Zapier, n8n, Slack, or external webhook URL to automatically forward incoming SMS as JSON POST requests."
+    override val webhookEndpointNameLabel = "Endpoint Name"
+    override val webhookEndpointNameHint = "e.g. Production API / Slack Hook"
+    override val webhookEndpointUrlLabel = "HTTP POST Endpoint URL"
+    override val webhookEndpointUrlHint = "https://api.example.com/sms-webhook"
+    override val webhookHttpsWarningText =
+      "HTTPS is strongly recommended — plain HTTP sends SMS data unencrypted."
+    override val webhookInvalidUrlError =
+      "Please enter a valid http:// or https:// endpoint URL"
+    override val webhookUseGlobalHeadersTitle = "Include Global Auth & Headers"
+    override val webhookUseGlobalHeadersDesc =
+      "Merge global secret token and custom headers with this endpoint's headers"
+    override val webhookEndpointHeadersTitle = "Endpoint Custom HTTP Headers"
+    override val webhookGlobalHeadersTitle = "Global Auth & Custom HTTP Headers"
+    override val webhookGlobalHeadersSubtitle =
+      "Applied automatically to all HTTP POST webhook deliveries and extension profiles."
+    override val webhookHeaderNameLabel = "Header Name"
+    override val webhookHeaderValueLabel = "Header Value"
+    override val webhookAddHeaderBtn = "Add Header"
+    override val webhookInvalidHeaderNameError =
+      "Invalid header name (use letters, digits, hyphens; Host/Content-Length blocked)"
+    override val webhookEmptyHeadersHint = "No custom headers added yet"
+    override val webhookHeadersCountFormat = "%d headers"
+    override val webhookTestPostBtn = "Test POST"
+    override val webhookTestingLabel = "Sending..."
+    override val webhookTestSuccessFormat = "Success • HTTP %d (%d ms)"
+    override val webhookTestFailedFormat = "Failed • %s (%d ms)"
+    override val webhookLastHttpBadgeFormat = "HTTP %d"
+    override val webhookDeliveredCountFormat = "%d delivered"
+    override val webhookEndpointSavedToast = "Webhook endpoint saved"
+    override val webhookEndpointDeletedToast = "Webhook endpoint deleted"
+    override val webhookDeleteEndpointTitle = "Delete webhook endpoint?"
+    override val webhookDeleteEndpointMessageFormat =
+      "Removing \"%s\" will stop forwarding incoming SMS messages to this URL."
+    override val webhookFiltersOptionalTitle = "SIM & SMS Filters (Optional)"
+    override val webhookOverrideJsonTitle = "Per-Endpoint JSON Override (Optional)"
+    override val webhookOverrideJsonHint = "Leave blank to use the global JSON payload template"
+    override val webhookRetrySectionTitle = "Delivery & Auto-Retry Queue"
+    override val webhookRetryNowBtn = "Retry Now"
+    override val webhookClearQueueBtn = "Clear Queue"
+    override val webhookBackContentDesc = "Go back"
+    override val webhookMethodPostBadge = "POST"
+    override val webhookGlobalHeadersIncludedBadge = "Global headers on"
+    override val webhookEndpointOnlyHeadersBadge = "Endpoint headers only"
   }
 
   companion object {

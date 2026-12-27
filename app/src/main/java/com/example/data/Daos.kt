@@ -231,3 +231,66 @@ interface PendingWebhookRetryDao {
   @Query("DELETE FROM pending_webhook_retries")
   suspend fun clearAll()
 }
+
+@Dao
+interface ExtensionProfileDao {
+  @Query("SELECT * FROM extension_profiles ORDER BY isEnabled DESC, createdAt DESC")
+  fun observeAll(): Flow<List<ExtensionProfileEntity>>
+
+  @Query("SELECT * FROM extension_profiles WHERE isEnabled = 1 ORDER BY createdAt ASC")
+  suspend fun getAllEnabled(): List<ExtensionProfileEntity>
+
+  @Query("SELECT * FROM extension_profiles WHERE id = :id LIMIT 1")
+  suspend fun getById(id: Long): ExtensionProfileEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insert(profile: ExtensionProfileEntity): Long
+
+  @Update suspend fun update(profile: ExtensionProfileEntity)
+
+  @Query("DELETE FROM extension_profiles WHERE id = :id")
+  suspend fun deleteById(id: Long)
+
+  @Query(
+    "UPDATE extension_profiles SET forwardedCount = forwardedCount + 1, lastForwardedAt = :timestamp WHERE id = :id"
+  )
+  suspend fun markForwarded(id: Long, timestamp: Long)
+}
+
+@Dao
+interface WebhookEndpointDao {
+  @Query("SELECT * FROM webhook_endpoints ORDER BY isEnabled DESC, createdAt DESC")
+  fun observeAll(): Flow<List<WebhookEndpointEntity>>
+
+  @Query("SELECT * FROM webhook_endpoints WHERE isEnabled = 1 ORDER BY createdAt ASC")
+  suspend fun getAllEnabled(): List<WebhookEndpointEntity>
+
+  @Query("SELECT * FROM webhook_endpoints WHERE id = :id LIMIT 1")
+  suspend fun getById(id: Long): WebhookEndpointEntity?
+
+  @Insert(onConflict = OnConflictStrategy.REPLACE)
+  suspend fun insert(endpoint: WebhookEndpointEntity): Long
+
+  @Update suspend fun update(endpoint: WebhookEndpointEntity)
+
+  @Query("DELETE FROM webhook_endpoints WHERE id = :id")
+  suspend fun deleteById(id: Long)
+
+  @Query(
+    """
+    UPDATE webhook_endpoints
+    SET forwardedCount = forwardedCount + CASE WHEN :incrementCount = 1 THEN 1 ELSE 0 END,
+        lastStatusCode = :statusCode,
+        lastStatusDetail = :statusDetail,
+        lastForwardedAt = :timestamp
+    WHERE id = :id
+    """
+  )
+  suspend fun recordDelivery(
+    id: Long,
+    statusCode: Int,
+    statusDetail: String,
+    timestamp: Long,
+    incrementCount: Int,
+  )
+}

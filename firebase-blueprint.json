@@ -1,0 +1,220 @@
+{
+  "entities": {
+    "UserCloudProfile": {
+      "title": "UserCloudProfile",
+      "description": "Authenticated user's SMS- Sender profile and cloud configuration metadata.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID matching the document ID."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "User display name from Google account."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "User email address from Google account."
+        },
+        "defaultExtensionWebhookUrl": {
+          "type": "string",
+          "description": "Default web extension server webhook URL."
+        },
+        "updateCheckUrl": {
+          "type": "string",
+          "description": "Configured app update source URL."
+        },
+        "defaultCountryCode": {
+          "type": "string",
+          "description": "Default dialing country code digits."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "defaultExtensionWebhookUrl",
+        "updateCheckUrl",
+        "defaultCountryCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudSmsRule": {
+      "title": "CloudSmsRule",
+      "description": "Cloud-synced SMS auto-forwarding rule owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "ruleName": { "type": "string" },
+        "targetName": { "type": "string" },
+        "targetPhone": { "type": "string" },
+        "appType": { "type": "string", "enum": ["WHATSAPP", "WHATSAPP_BUSINESS"] },
+        "forwardToWhatsApp": { "type": "boolean" },
+        "forwardViaSms": { "type": "boolean" },
+        "forwardViaImo": { "type": "boolean" },
+        "forwardViaTelegram": { "type": "boolean" },
+        "forwardViaMessenger": { "type": "boolean" },
+        "forwardViaViber": { "type": "boolean" },
+        "forwardViaEmail": { "type": "boolean" },
+        "forwardViaWebhook": { "type": "boolean" },
+        "whatsAppPhone": { "type": "string" },
+        "smsPhone": { "type": "string" },
+        "imoPhone": { "type": "string" },
+        "telegramPhone": { "type": "string" },
+        "messengerTarget": { "type": "string" },
+        "viberPhone": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "targetWebhookUrl": { "type": "string" },
+        "telegramHandle": { "type": "string" },
+        "senderFilter": { "type": "string" },
+        "keywordFilter": { "type": "string" },
+        "simSlotFilter": { "type": "string", "enum": ["ALL", "SIM_1", "SIM_2", "WHATSAPP"] },
+        "includeSenderHeader": { "type": "boolean" },
+        "autoTapEnabled": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "ruleName",
+        "targetName",
+        "targetPhone",
+        "appType",
+        "forwardToWhatsApp",
+        "forwardViaSms",
+        "forwardViaImo",
+        "forwardViaTelegram",
+        "forwardViaMessenger",
+        "forwardViaViber",
+        "forwardViaEmail",
+        "forwardViaWebhook",
+        "whatsAppPhone",
+        "smsPhone",
+        "imoPhone",
+        "telegramPhone",
+        "messengerTarget",
+        "viberPhone",
+        "targetEmail",
+        "targetWebhookUrl",
+        "telegramHandle",
+        "senderFilter",
+        "keywordFilter",
+        "simSlotFilter",
+        "includeSenderHeader",
+        "autoTapEnabled",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudExtensionProfile": {
+      "title": "CloudExtensionProfile",
+      "description": "Cloud-synced browser extension multi-profile OTP routing configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "profileName": { "type": "string" },
+        "pairingCode": { "type": "string" },
+        "webhookUrl": { "type": "string" },
+        "simSlotFilter": { "type": "string", "enum": ["ALL", "SIM_1", "SIM_2", "WHATSAPP"] },
+        "senderFilter": { "type": "string" },
+        "keywordFilter": { "type": "string" },
+        "onlyOtpMessages": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "profileName",
+        "pairingCode",
+        "webhookUrl",
+        "simSlotFilter",
+        "senderFilter",
+        "keywordFilter",
+        "onlyOtpMessages",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudContact": {
+      "title": "CloudContact",
+      "description": "Cloud-synced recipient contact entry owned by a user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "phoneDigits": { "type": "string" },
+        "preferredPlatform": {
+          "type": "string",
+          "enum": [
+            "WHATSAPP",
+            "WHATSAPP_BUSINESS",
+            "SMS",
+            "IMO",
+            "TELEGRAM",
+            "MESSENGER",
+            "VIBER",
+            "EMAIL",
+            "WEBHOOK"
+          ]
+        },
+        "appType": { "type": "string", "enum": ["WHATSAPP", "WHATSAPP_BUSINESS"] },
+        "email": { "type": "string" },
+        "telegramHandle": { "type": "string" },
+        "messengerTarget": { "type": "string" },
+        "webhookUrl": { "type": "string" },
+        "note": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "phoneDigits",
+        "preferredPlatform",
+        "appType",
+        "email",
+        "telegramHandle",
+        "messengerTarget",
+        "webhookUrl",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserCloudProfile" },
+      "description": "Per-user cloud profile and sync preferences."
+    },
+    "/users/{userId}/cloud_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CloudSmsRule" },
+      "description": "Per-user cloud-backed SMS auto-forwarding rules."
+    },
+    "/users/{userId}/extension_profiles/{profileId}": {
+      "schema": { "$ref": "#/entities/CloudExtensionProfile" },
+      "description": "Per-user cloud-backed multi-profile OTP browser extension routes."
+    },
+    "/users/{userId}/cloud_contacts/{contactId}": {
+      "schema": { "$ref": "#/entities/CloudContact" },
+      "description": "Per-user cloud-backed recipient contacts."
+    }
+  }
+}

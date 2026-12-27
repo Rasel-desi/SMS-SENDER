@@ -119,6 +119,7 @@ fun LogsScreen(
   onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
   onRetryPendingWebhooksNow: () -> Unit = {},
   onClearPendingWebhooks: () -> Unit = {},
+  onOpenWebhookConfig: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -255,6 +256,42 @@ fun LogsScreen(
                 onCheckedChange = onToggleWebhookAutoRetry,
                 modifier = Modifier.testTag("logs_webhook_retry_switch"),
               )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              if (uiState.webhookRequestConfig.hasCustomConfig) {
+                Surface(
+                  shape = MaterialTheme.shapes.small,
+                  color = StatusSuccess.copy(alpha = 0.14f),
+                  modifier = Modifier.testTag("logs_webhook_api_active_badge"),
+                ) {
+                  Text(
+                    text = strings.webhookApiConfiguredBadge,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = StatusSuccess,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                  )
+                }
+              } else {
+                Spacer(modifier = Modifier.width(1.dp))
+              }
+              OutlinedButton(
+                onClick = onOpenWebhookConfig,
+                modifier = Modifier.heightIn(min = 48.dp).testTag("logs_open_webhook_config_btn"),
+              ) {
+                Icon(
+                  imageVector = AppIcons.Public,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(strings.webhookApiConfigBtn)
+              }
             }
 
             if (uiState.pendingWebhookRetries.isNotEmpty()) {

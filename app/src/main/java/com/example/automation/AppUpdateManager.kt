@@ -1,0 +1,350 @@
+package com.example.automation
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import com.example.data.AppUpdateInfo
+import com.example.data.AppUpdateState
+import com.example.data.WebUrlUtils
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.net.HttpURLConnection
+import java.net.URL
+import java.nio.charset.StandardCharsets
+
+/**
+ * Play-Policy compliant in-app update checker.
+ *
+ * Fetches an HTTPS update manifest (either a simple JSON file or the GitHub Releases API)
+ * to compare versions against the installed build, then opens the verified HTTPS release/download
+ * link via [Intent.ACTION_VIEW] without requiring restricted package-install permissions.
+ */
+object AppUpdateManager {
+
+  private const val CONNECT_TIMEOUT_MS = 12_000
+  private const val READ_TIMEOUT_MS = 15_000
+  private const val MAX_RESPONSE_CHARS = 256_000
+
+  val DEFAULT_HIDDEN_UPDATE_URL: String = com.example.BuildConfig.DEFAULT_UPDATE_URL
+
+  fun resolveEffectiveUpdateUrl(customOverrideUrl: String?): String {
+    val trimmed = customOverrideUrl?.trim().orEmpty()
+    return if (trimmed.isNotBlank()) normalizeUpdateCheckUrl(trimmed) else DEFAULT_HIDDEN_UPDATE_URL
+  }
+
+  val SAMPLE_UPDATE_JSON: String =
+    """
+    {
+      "versionCode": 9,
+      "versionName": "1.8",
+      "updateUrl": "https://example.com/releases/sms-sender-v1.8.apk",
+      "changelog": "New features, performance improvements, and bug fixes.",
+      "mandatory": false
+    }
+    """
+      .trimIndent()
+
+  /**
+   * Normalizes user-entered URLs. Also automatically converts standard GitHub repository
+   * URLs (e.g. `https://github.com/user/repo` or `.../releases`) into the GitHub Latest
+   * Release JSON API endpoint so users can simply paste their GitHub repo URL.
+   */
+  fun normalizeUpdateCheckUrl(rawUrl: String): String {
+    val normalized = WebUrlUtils.normalize(rawUrl)
+    if (normalized.isBlank()) return ""
+    val ghRegex =
+      Regex(
+        """^https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?:/releases(?:/latest)?)?/?$""",
+        RegexOption.IGNORE_CASE,
+      )
+    val match = ghRegex.matchEntire(normalized)
+    if (match != null) {
+      val owner = match.groupValues[1]
+      val repo = match.groupValues[2].removeSuffix(".git")
+      return "https://api.github.com/repos/$owner/$repo/releases/latest"
+    }
+    return normalized
+  }
+
+  fun checkForUpdate(
+    rawUpdateCheckUrl: String,
+    currentVersionCode: Int,
+    currentVersionName: String,
+  ): AppUpdateState {
+    val checkUrl = normalizeUpdateCheckUrl(rawUpdateCheckUrl)
+    if (checkUrl.isBlank()) {
+      return AppUpdateState.NotConfigured
+    }
+    if (!WebUrlUtils.isValid(checkUrl)) {
+      return AppUpdateState.Error("Invalid update URL")
+    }
+
+    var connection: HttpURLConnection? = null
+    return try {
+      val url = URL(checkUrl)
+      connection =
+        (url.openConnection() as HttpURLConnection).apply {
+          requestMethod = "GET"
+          connectTimeout = CONNECT_TIMEOUT_MS
+          readTimeout = READ_TIMEOUT_MS
+          instanceFollowRedirects = true
+          setRequestProperty("Accept", "application/json, application/vnd.github+json")
+          setRequestProperty("User-Agent", "Sms-Sender-Android/$currentVersionName")
+        }
+
+      val statusCode = connection.responseCode
+      if (statusCode !in 200..299) {
+        return AppUpdateState.Error("HTTP $statusCode")
+      }
+
+      val body =
+        BufferedReader(InputStreamReader(connection.inputStream, StandardCharsets.UTF_8)).use {
+          reader ->
+          val sb = StringBuilder()
+          val buffer = CharArray(4096)
+          var total = 0
+          while (total < MAX_RESPONSE_CHARS) {
+            val read = reader.read(buffer)
+            if (read <= 0) break
+            val take = minOf(read, MAX_RESPONSE_CHARS - total)
+            sb.append(buffer, 0, take)
+            total += take
+          }
+          sb.toString()
+        }
+
+      val parsed =
+        parseUpdateManifest(body)
+          ?: return AppUpdateState.Error("Invalid update manifest JSON")
+
+      val now = System.currentTimeMillis()
+      if (
+        isNewerVersion(
+          currentVersionCode = currentVersionCode,
+          currentVersionName = currentVersionName,
+          remoteVersionCode = parsed.versionCode,
+          remoteVersionName = parsed.versionName,
+        )
+      ) {
+        AppUpdateState.UpdateAvailable(info = parsed, checkedAtMillis = now)
+      } else {
+        AppUpdateState.UpToDate(checkedAtMillis = now)
+      }
+    } catch (e: Exception) {
+      AppUpdateState.Error(e.message?.take(120)?.ifBlank { "Network error" } ?: "Network error")
+    } finally {
+      try {
+        connection?.disconnect()
+      } catch (_: Exception) {}
+    }
+  }
+
+  /**
+   * Pure-Kotlin JSON parser supporting both custom update JSON manifests and GitHub Releases API
+   * responses so unit tests run cleanly on the JVM without Android org.json stubs.
+   */
+  fun parseUpdateManifest(rawJson: String): AppUpdateInfo? {
+    val trimmed = rawJson.trim()
+    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) return null
+
+    val versionCode =
+      extractJsonInt(trimmed, "versionCode")
+        ?: extractJsonInt(trimmed, "latestVersionCode")
+        ?: extractJsonInt(trimmed, "version_code")
+        ?: extractJsonInt(trimmed, "buildNumber")
+        ?: extractJsonInt(trimmed, "build")
+        ?: 0
+
+    val versionName =
+      extractJsonString(trimmed, "versionName")
+        ?: extractJsonString(trimmed, "latestVersion")
+        ?: extractJsonString(trimmed, "version_name")
+        ?: extractJsonString(trimmed, "version")
+        ?: extractJsonString(trimmed, "tag_name")
+        ?: extractJsonString(trimmed, "name")
+        ?: ""
+
+    val apkAssetUrl = extractGithubApkDownloadUrl(trimmed)
+    val directUrl =
+      extractJsonString(trimmed, "updateUrl")
+        ?: extractJsonString(trimmed, "apkUrl")
+        ?: extractJsonString(trimmed, "downloadUrl")
+        ?: extractJsonString(trimmed, "download_url")
+        ?: extractJsonString(trimmed, "apk_url")
+        ?: extractJsonString(trimmed, "url").takeIf {
+          it != null && !it.contains("api.github.com/repos/")
+        }
+        ?: apkAssetUrl
+        ?: extractJsonString(trimmed, "html_url")
+        ?: ""
+
+    val normalizedTargetUrl = WebUrlUtils.normalize(directUrl)
+    val changelog =
+      extractJsonString(trimmed, "changelog")
+        ?: extractJsonString(trimmed, "releaseNotes")
+        ?: extractJsonString(trimmed, "release_notes")
+        ?: extractJsonString(trimmed, "notes")
+        ?: extractJsonString(trimmed, "body")
+        ?: ""
+
+    val mandatory =
+      extractJsonBoolean(trimmed, "mandatory")
+        ?: extractJsonBoolean(trimmed, "forceUpdate")
+        ?: extractJsonBoolean(trimmed, "force_update")
+        ?: false
+
+    if (versionCode <= 0 && versionName.isBlank()) return null
+    if (!WebUrlUtils.isValid(normalizedTargetUrl)) return null
+
+    return AppUpdateInfo(
+      versionCode = versionCode,
+      versionName = versionName.trim(),
+      updateUrl = normalizedTargetUrl,
+      changelog = changelog.trim(),
+      isMandatory = mandatory,
+    )
+  }
+
+  fun isNewerVersion(
+    currentVersionCode: Int,
+    currentVersionName: String,
+    remoteVersionCode: Int,
+    remoteVersionName: String,
+  ): Boolean {
+    if (remoteVersionCode > 0) {
+      if (remoteVersionCode > currentVersionCode) return true
+      if (remoteVersionCode < currentVersionCode) return false
+      return compareVersionNames(remoteVersionName, currentVersionName) > 0
+    }
+    return compareVersionNames(remoteVersionName, currentVersionName) > 0
+  }
+
+  fun compareVersionNames(remote: String, current: String): Int {
+    val remoteParts = parseVersionParts(remote)
+    val currentParts = parseVersionParts(current)
+    if (remoteParts.isEmpty() || currentParts.isEmpty()) return 0
+    val maxLen = maxOf(remoteParts.size, currentParts.size)
+    for (i in 0 until maxLen) {
+      val r = remoteParts.getOrElse(i) { 0 }
+      val c = currentParts.getOrElse(i) { 0 }
+      if (r != c) return r.compareTo(c)
+    }
+    return 0
+  }
+
+  fun openUpdateUrl(context: Context, rawUrl: String): Boolean {
+    val normalized = WebUrlUtils.normalize(rawUrl)
+    if (!WebUrlUtils.isValid(normalized)) return false
+    return try {
+      val intent =
+        Intent(Intent.ACTION_VIEW, Uri.parse(normalized)).apply {
+          addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+      context.startActivity(intent)
+      true
+    } catch (_: Exception) {
+      false
+    }
+  }
+
+  private fun parseVersionParts(raw: String): List<Int> {
+    val cleaned =
+      raw
+        .trim()
+        .removePrefix("v")
+        .removePrefix("V")
+        .substringBefore("-")
+        .substringBefore("+")
+        .trim()
+    if (cleaned.isBlank()) return emptyList()
+    return cleaned.split(".").mapNotNull { part -> part.filter { it.isDigit() }.toIntOrNull() }
+  }
+
+  private fun extractGithubApkDownloadUrl(json: String): String? {
+    val pattern = Regex(""""browser_download_url"\s*:\s*"((?:\\.|[^"\\])*)"""")
+    val matches = pattern.findAll(json).map { unescapeJsonString(it.groupValues[1]) }.toList()
+    return matches.firstOrNull { it.lowercase().contains(".apk") } ?: matches.firstOrNull()
+  }
+
+  private fun extractJsonString(json: String, key: String): String? {
+    val escapedKey = Regex.escape(key)
+    val pattern = Regex(""""$escapedKey"\s*:\s*"((?:\\.|[^"\\])*)"""")
+    val match = pattern.find(json) ?: return null
+    return unescapeJsonString(match.groupValues[1])
+  }
+
+  private fun extractJsonInt(json: String, key: String): Int? {
+    val escapedKey = Regex.escape(key)
+    val pattern = Regex(""""$escapedKey"\s*:\s*"?(\d+)"?""")
+    val match = pattern.find(json) ?: return null
+    return match.groupValues[1].toIntOrNull()
+  }
+
+  private fun extractJsonBoolean(json: String, key: String): Boolean? {
+    val escapedKey = Regex.escape(key)
+    val pattern = Regex(""""$escapedKey"\s*:\s*(true|false)""", RegexOption.IGNORE_CASE)
+    val match = pattern.find(json) ?: return null
+    return match.groupValues[1].equals("true", ignoreCase = true)
+  }
+
+  private fun unescapeJsonString(raw: String): String {
+    if (!raw.contains('\\')) return raw
+    val sb = StringBuilder(raw.length)
+    var i = 0
+    while (i < raw.length) {
+      val ch = raw[i]
+      if (ch == '\\' && i + 1 < raw.length) {
+        when (val next = raw[i + 1]) {
+          '"' -> {
+            sb.append('"')
+            i += 2
+          }
+          '\\' -> {
+            sb.append('\\')
+            i += 2
+          }
+          '/' -> {
+            sb.append('/')
+            i += 2
+          }
+          'n' -> {
+            sb.append('\n')
+            i += 2
+          }
+          'r' -> {
+            sb.append('\r')
+            i += 2
+          }
+          't' -> {
+            sb.append('\t')
+            i += 2
+          }
+          'u' -> {
+            if (i + 5 < raw.length) {
+              val hex = raw.substring(i + 2, i + 6)
+              val codePoint = hex.toIntOrNull(16)
+              if (codePoint != null) {
+                sb.append(codePoint.toChar())
+                i += 6
+              } else {
+                sb.append(next)
+                i += 2
+              }
+            } else {
+              sb.append(next)
+              i += 2
+            }
+          }
+          else -> {
+            sb.append(next)
+            i += 2
+          }
+        }
+      } else {
+        sb.append(ch)
+        i++
+      }
+    }
+    return sb.toString()
+  }
+}

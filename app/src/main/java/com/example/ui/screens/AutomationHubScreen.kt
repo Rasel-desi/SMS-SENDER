@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.ExtensionProfileEntity
 import com.example.data.IncomingSmsEntity
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SmsForwardRuleEntity
@@ -24,7 +25,7 @@ import com.example.ui.ScheduleFilter
 @Composable
 fun AutomationHubScreen(
   uiState: MainUiState,
-  selectedMode: Int, // 0 = SMS (Inbox & Rules), 1 = Schedules
+  selectedMode: Int, // 0 = SMS (Inbox & Rules), 1 = Schedules, 2 = Extension Profiles
   onSelectMode: (Int) -> Unit,
   smsSubTab: Int,
   onSelectSmsSubTab: (Int) -> Unit,
@@ -44,6 +45,13 @@ fun AutomationHubScreen(
   onEditSchedule: (ScheduledMessageEntity) -> Unit,
   onDeleteSchedule: (ScheduledMessageEntity) -> Unit,
   onCreateNewSchedule: () -> Unit,
+  onSaveDefaultExtensionUrl: (String) -> Unit = {},
+  onOpenWebhookConfig: () -> Unit = {},
+  onToggleExtensionProfile: (ExtensionProfileEntity, Boolean) -> Unit = { _, _ -> },
+  onTestExtensionProfileOtp: (ExtensionProfileEntity) -> Unit = {},
+  onEditExtensionProfile: (ExtensionProfileEntity) -> Unit = {},
+  onDeleteExtensionProfile: (ExtensionProfileEntity) -> Unit = {},
+  onCreateNewExtensionProfile: () -> Unit = {},
   onToggleMonitorSim1: (Boolean) -> Unit = {},
   onToggleMonitorSim2: (Boolean) -> Unit = {},
   onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
@@ -67,15 +75,27 @@ fun AutomationHubScreen(
       SegmentedButton(
         selected = selectedMode == 0,
         onClick = { onSelectMode(0) },
-        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
         modifier = Modifier.testTag("automate_tab_sms"),
       ) {
         Text(strings.tabSmsForward, maxLines = 1, overflow = TextOverflow.Ellipsis)
       }
       SegmentedButton(
+        selected = selectedMode == 2,
+        onClick = { onSelectMode(2) },
+        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+        modifier = Modifier.testTag("automate_tab_profiles"),
+      ) {
+        Text(
+          "${strings.tabExtensionProfiles} (${uiState.extensionProfiles.size})",
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
+      SegmentedButton(
         selected = selectedMode == 1,
         onClick = { onSelectMode(1) },
-        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+        shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
         modifier = Modifier.testTag("automate_tab_schedules"),
       ) {
         Text(
@@ -86,40 +106,56 @@ fun AutomationHubScreen(
       }
     }
 
-    if (selectedMode == 0) {
-      SmsForwardScreen(
-        uiState = uiState,
-        selectedSubTab = smsSubTab,
-        onSelectSubTab = onSelectSmsSubTab,
-        onGrantSmsPermission = onGrantSmsPermission,
-        onRefreshInbox = onRefreshInbox,
-        onClearInbox = onClearInbox,
-        onForwardIncomingSms = onForwardIncomingSms,
-        onToggleRule = onToggleRule,
-        onTestRule = onTestRule,
-        onEditRule = onEditRule,
-        onDeleteRule = onDeleteRule,
-        onCreateNewRule = onCreateNewRule,
-        onToggleMonitorSim1 = onToggleMonitorSim1,
-        onToggleMonitorSim2 = onToggleMonitorSim2,
-        onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
-        onToggleWebhookAutoRetry = onToggleWebhookAutoRetry,
-        onRequestSimPermission = onRequestSimPermission,
-        onRequestNotificationAccess = onRequestNotificationAccess,
-        modifier = Modifier.weight(1f),
-      )
-    } else {
-      SchedulesScreen(
-        uiState = uiState,
-        onSelectFilter = onSelectScheduleFilter,
-        onOpenSetup = onOpenSettings,
-        onToggleSchedule = onToggleSchedule,
-        onSendNow = onSendNow,
-        onEditSchedule = onEditSchedule,
-        onDeleteSchedule = onDeleteSchedule,
-        onCreateNew = onCreateNewSchedule,
-        modifier = Modifier.weight(1f),
-      )
+    when (selectedMode) {
+      0 -> {
+        SmsForwardScreen(
+          uiState = uiState,
+          selectedSubTab = smsSubTab,
+          onSelectSubTab = onSelectSmsSubTab,
+          onGrantSmsPermission = onGrantSmsPermission,
+          onRefreshInbox = onRefreshInbox,
+          onClearInbox = onClearInbox,
+          onForwardIncomingSms = onForwardIncomingSms,
+          onToggleRule = onToggleRule,
+          onTestRule = onTestRule,
+          onEditRule = onEditRule,
+          onDeleteRule = onDeleteRule,
+          onCreateNewRule = onCreateNewRule,
+          onToggleMonitorSim1 = onToggleMonitorSim1,
+          onToggleMonitorSim2 = onToggleMonitorSim2,
+          onToggleMonitorWhatsApp = onToggleMonitorWhatsApp,
+          onToggleWebhookAutoRetry = onToggleWebhookAutoRetry,
+          onRequestSimPermission = onRequestSimPermission,
+          onRequestNotificationAccess = onRequestNotificationAccess,
+          modifier = Modifier.weight(1f),
+        )
+      }
+      2 -> {
+        ExtensionProfilesScreen(
+          uiState = uiState,
+          onSaveDefaultServerUrl = onSaveDefaultExtensionUrl,
+          onOpenWebhookConfig = onOpenWebhookConfig,
+          onToggleProfile = onToggleExtensionProfile,
+          onTestProfileOtp = onTestExtensionProfileOtp,
+          onEditProfile = onEditExtensionProfile,
+          onDeleteProfile = onDeleteExtensionProfile,
+          onCreateNewProfile = onCreateNewExtensionProfile,
+          modifier = Modifier.weight(1f),
+        )
+      }
+      else -> {
+        SchedulesScreen(
+          uiState = uiState,
+          onSelectFilter = onSelectScheduleFilter,
+          onOpenSetup = onOpenSettings,
+          onToggleSchedule = onToggleSchedule,
+          onSendNow = onSendNow,
+          onEditSchedule = onEditSchedule,
+          onDeleteSchedule = onDeleteSchedule,
+          onCreateNew = onCreateNewSchedule,
+          modifier = Modifier.weight(1f),
+        )
+      }
     }
   }
 }
