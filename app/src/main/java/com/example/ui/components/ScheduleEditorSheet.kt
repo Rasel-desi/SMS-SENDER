@@ -25,8 +25,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,12 +63,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.automation.MessagingChannelLauncher
 import com.example.data.ForwardChannel
+import com.example.data.PairingNumberUtils
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.data.RepeatMode
@@ -108,12 +112,13 @@ fun ScheduleEditorSheet(
     channels: List<ForwardChannel>,
     targetEmail: String,
     targetWebhookUrl: String,
+    webhookPairingNumber: String,
     simSlotFilter: SimSlotFilter,
     senderFilter: String,
     keywordFilter: String,
     includeSenderHeader: Boolean,
     autoTapEnabled: Boolean,
-  ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
+  ) -> Unit = { _, _, _, _, _, _, _, _, _, _, _, _, _, _ -> },
   onSave: (
     existingId: Long,
     recipientId: Long?,
@@ -179,6 +184,9 @@ fun ScheduleEditorSheet(
     mutableStateOf(
       editingSchedule?.targetWebhookUrl ?: preselectedRecipient?.webhookUrl.orEmpty()
     )
+  }
+  var webhookPairingNumber by remember(editingSchedule, preselectedRecipient) {
+    mutableStateOf("")
   }
   var messageText by remember(editingSchedule) {
     mutableStateOf(editingSchedule?.messageText.orEmpty())
@@ -576,6 +584,31 @@ fun ScheduleEditorSheet(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
           modifier = Modifier.fillMaxWidth().testTag("schedule_webhook_input"),
         )
+        OutlinedTextField(
+          value = webhookPairingNumber,
+          onValueChange = {
+            webhookPairingNumber = it
+            errorText = null
+          },
+          label = { Text(strings.webhookReceiverPairingLabel) },
+          placeholder = { Text(strings.webhookReceiverPairingHint) },
+          supportingText = { Text(strings.webhookReceiverPairingHelper) },
+          leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+          trailingIcon = {
+            IconButton(
+              onClick = { webhookPairingNumber = PairingNumberUtils.generateSixDigitCode() },
+              modifier = Modifier.testTag("schedule_webhook_pairing_generate_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = strings.webhookPairingGenerateBtn,
+              )
+            }
+          },
+          singleLine = true,
+          keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+          modifier = Modifier.fillMaxWidth().testTag("schedule_webhook_pairing_input"),
+        )
       }
 
       if (editingSchedule == null) {
@@ -821,6 +854,16 @@ fun ScheduleEditorSheet(
                       else strings.simSlot1,
                     style = MaterialTheme.typography.titleSmall,
                   )
+                  if (readiness.sim1PhoneNumber.isNotBlank()) {
+                    Text(
+                      text = readiness.sim1PhoneNumber,
+                      style = MaterialTheme.typography.bodySmall,
+                      fontFamily = FontFamily.Monospace,
+                      fontWeight = FontWeight.Medium,
+                      color = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.testTag("schedule_sim1_number_text"),
+                    )
+                  }
                   Text(
                     text = strings.forwardIncomingSim1Desc,
                     style = MaterialTheme.typography.bodySmall,
@@ -850,6 +893,16 @@ fun ScheduleEditorSheet(
                       else strings.simSlot2,
                     style = MaterialTheme.typography.titleSmall,
                   )
+                  if (readiness.sim2PhoneNumber.isNotBlank()) {
+                    Text(
+                      text = readiness.sim2PhoneNumber,
+                      style = MaterialTheme.typography.bodySmall,
+                      fontFamily = FontFamily.Monospace,
+                      fontWeight = FontWeight.Medium,
+                      color = MaterialTheme.colorScheme.primary,
+                      modifier = Modifier.testTag("schedule_sim2_number_text"),
+                    )
+                  }
                   Text(
                     text = strings.forwardIncomingSim2Desc,
                     style = MaterialTheme.typography.bodySmall,
@@ -1089,6 +1142,7 @@ fun ScheduleEditorSheet(
                   effectiveChannels,
                   if (hasEmailChannel) targetEmail else "",
                   if (hasWebhookChannel) WebUrlUtils.normalize(targetWebhookUrl) else "",
+                  if (hasWebhookChannel) PairingNumberUtils.sanitize(webhookPairingNumber) else "",
                   resolvedSimFilter,
                   senderFilter,
                   keywordFilter,

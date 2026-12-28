@@ -46,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -284,9 +285,15 @@ fun SettingsScreen(
       item {
         val detectedCarriers =
           listOfNotNull(
-            readiness.sim1CarrierName.takeIf { it.isNotBlank() }?.let { "${strings.simSlot1}: $it" },
-            readiness.sim2CarrierName.takeIf { it.isNotBlank() }?.let { "${strings.simSlot2}: $it" },
-          ).joinToString(" • ")
+            listOfNotNull(
+              readiness.sim1CarrierName.takeIf { it.isNotBlank() },
+              readiness.sim1PhoneNumber.takeIf { it.isNotBlank() },
+            ).takeIf { it.isNotEmpty() }?.joinToString(" • ")?.let { "${strings.simSlot1}: $it" },
+            listOfNotNull(
+              readiness.sim2CarrierName.takeIf { it.isNotBlank() },
+              readiness.sim2PhoneNumber.takeIf { it.isNotBlank() },
+            ).takeIf { it.isNotEmpty() }?.joinToString(" • ")?.let { "${strings.simSlot2}: $it" },
+          ).joinToString(" | ")
         PermissionCheckCard(
           icon = AppIcons.SimCard,
           title = strings.simPermissionTitle,
@@ -833,12 +840,14 @@ private fun SimMonitoringSettingsCard(
         else strings.monitorSim1Title
       SimMonitorToggleRow(
         title = sim1Label,
+        phoneNumber = readiness.sim1PhoneNumber,
         description =
           if (uiState.monitorSim1) strings.monitorSim1EnabledDesc
           else strings.monitorSim1DisabledDesc,
         checked = uiState.monitorSim1,
         onCheckedChange = onToggleMonitorSim1,
         switchTestTag = "monitor_sim_1_switch",
+        numberTestTag = "settings_sim1_number_text",
       )
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -849,12 +858,14 @@ private fun SimMonitoringSettingsCard(
         else strings.monitorSim2Title
       SimMonitorToggleRow(
         title = sim2Label,
+        phoneNumber = readiness.sim2PhoneNumber,
         description =
           if (uiState.monitorSim2) strings.monitorSim2EnabledDesc
           else strings.monitorSim2DisabledDesc,
         checked = uiState.monitorSim2,
         onCheckedChange = onToggleMonitorSim2,
         switchTestTag = "monitor_sim_2_switch",
+        numberTestTag = "settings_sim2_number_text",
       )
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -933,6 +944,8 @@ private fun SimMonitorToggleRow(
   checked: Boolean,
   onCheckedChange: (Boolean) -> Unit,
   switchTestTag: String,
+  phoneNumber: String = "",
+  numberTestTag: String? = null,
 ) {
   Row(
     modifier = Modifier.fillMaxWidth(),
@@ -947,6 +960,16 @@ private fun SimMonitorToggleRow(
         text = title,
         style = MaterialTheme.typography.titleSmall,
       )
+      if (phoneNumber.isNotBlank()) {
+        Text(
+          text = phoneNumber,
+          style = MaterialTheme.typography.bodySmall,
+          fontFamily = FontFamily.Monospace,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.primary,
+          modifier = if (numberTestTag != null) Modifier.testTag(numberTestTag) else Modifier,
+        )
+      }
       Text(
         text = description,
         style = MaterialTheme.typography.bodySmall,

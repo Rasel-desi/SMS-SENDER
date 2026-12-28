@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -997,33 +998,48 @@ private fun SimQuickMonitorCard(
           modifier =
             Modifier.weight(1f).heightIn(min = 48.dp).testTag("sms_quick_monitor_sim1_btn"),
         ) {
-          Row(
+          Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-              Text(
-                text = strings.simSlot1,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              if (readiness.sim1CarrierName.isNotBlank()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
-                  text = readiness.sim1CarrierName,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  text = strings.simSlot1,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
+                if (readiness.sim1CarrierName.isNotBlank()) {
+                  Text(
+                    text = readiness.sim1CarrierName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
               }
+              Switch(
+                checked = uiState.monitorSim1,
+                onCheckedChange = null,
+              )
             }
-            Switch(
-              checked = uiState.monitorSim1,
-              onCheckedChange = null,
-            )
+            if (readiness.sim1PhoneNumber.isNotBlank()) {
+              Text(
+                text = readiness.sim1PhoneNumber,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("sms_quick_monitor_sim1_number"),
+              )
+            }
           }
         }
 
@@ -1036,33 +1052,48 @@ private fun SimQuickMonitorCard(
           modifier =
             Modifier.weight(1f).heightIn(min = 48.dp).testTag("sms_quick_monitor_sim2_btn"),
         ) {
-          Row(
+          Column(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
           ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-              Text(
-                text = strings.simSlot2,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-              )
-              if (readiness.sim2CarrierName.isNotBlank()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
                 Text(
-                  text = readiness.sim2CarrierName,
-                  style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  text = strings.simSlot2,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
+                if (readiness.sim2CarrierName.isNotBlank()) {
+                  Text(
+                    text = readiness.sim2CarrierName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
               }
+              Switch(
+                checked = uiState.monitorSim2,
+                onCheckedChange = null,
+              )
             }
-            Switch(
-              checked = uiState.monitorSim2,
-              onCheckedChange = null,
-            )
+            if (readiness.sim2PhoneNumber.isNotBlank()) {
+              Text(
+                text = readiness.sim2PhoneNumber,
+                style = MaterialTheme.typography.labelSmall,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("sms_quick_monitor_sim2_number"),
+              )
+            }
           }
         }
       }

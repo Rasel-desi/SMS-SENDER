@@ -710,6 +710,14 @@ sealed class AppStrings {
   abstract val waBgStatusFailed: String
   abstract val waBgSetupGuideNote: String
   abstract val waBgBadgeShort: String
+  abstract val webhookReceiverPairingLabel: String
+  abstract val webhookReceiverPairingHint: String
+  abstract val webhookReceiverPairingHelper: String
+  abstract val webhookJsonPreviewHiddenHint: String
+  abstract val webhookJsonInfoShowDesc: String
+  abstract val webhookJsonInfoHideDesc: String
+  abstract val dashWelcomeAccountFormat: String
+  abstract val simNumberUnavailableLabel: String
 
   fun securityQuestionByIndex(index: Int): String =
     when (index) {
@@ -1599,6 +1607,15 @@ sealed class AppStrings {
     override val waBgSetupGuideNote =
       "Meta WhatsApp Business Cloud API (developers.facebook.com) অথবা আপনার নিজস্ব WhatsApp Bridge/Gateway HTTPS লিংক যুক্ত করলে ডিভাইসের WhatsApp অ্যাপ ছাড়াই সরাসরি প্রাপকের WhatsApp-এ ডেলিভারি হবে এবং প্রতিটি মেসেজের স্ট্যাটাস লগে দেখা যাবে।"
     override val waBgBadgeShort = "ব্যাকগ্রাউন্ড WA চালু"
+    override val webhookReceiverPairingLabel = "ওয়েব রিসিভার পিয়ারিং নাম্বার / কোড"
+    override val webhookReceiverPairingHint = "ওয়েবে রিসিভারের দেওয়া পিয়ারিং নাম্বার বসান (যেমন: 482910)"
+    override val webhookReceiverPairingHelper =
+      "OTP ফরওয়ার্ড হওয়া ওয়েব লিংকে রিসিভারের দেওয়া পিয়ারিং নাম্বারটি এখানে বসান।"
+    override val webhookJsonPreviewHiddenHint = "JSON কোড দেখতে ডানদিকের (i) বাটনে ক্লিক করুন"
+    override val webhookJsonInfoShowDesc = "JSON কোড দেখান"
+    override val webhookJsonInfoHideDesc = "JSON কোড লুকান"
+    override val dashWelcomeAccountFormat = "স্বাগতম, %s"
+    override val simNumberUnavailableLabel = "নাম্বার পাওয়া যায়নি"
   }
 
   object English : AppStrings() {
@@ -2376,6 +2393,15 @@ sealed class AppStrings {
     override val waBgSetupGuideNote =
       "Connect Meta WhatsApp Business Cloud API (developers.facebook.com) or your own WhatsApp Bridge/Gateway HTTPS URL to send directly to recipients in the background without opening WhatsApp, and track exact delivery status in Logs."
     override val waBgBadgeShort = "BG WhatsApp ON"
+    override val webhookReceiverPairingLabel = "Web Receiver Pairing Number / Code"
+    override val webhookReceiverPairingHint = "Enter pairing number given by web receiver (e.g. 482910)"
+    override val webhookReceiverPairingHelper =
+      "Paste the receiver's pairing number from the web page where OTP messages will be forwarded."
+    override val webhookJsonPreviewHiddenHint = "Tap the (i) button on the right to view JSON code"
+    override val webhookJsonInfoShowDesc = "Show JSON code"
+    override val webhookJsonInfoHideDesc = "Hide JSON code"
+    override val dashWelcomeAccountFormat = "Welcome, %s"
+    override val simNumberUnavailableLabel = "Number unavailable"
   }
 
   companion object {

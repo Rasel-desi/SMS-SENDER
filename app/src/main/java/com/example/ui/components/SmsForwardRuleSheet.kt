@@ -707,6 +707,44 @@ fun SmsForwardRuleSheet(
             }
           }
 
+          if (readiness.sim1PhoneNumber.isNotBlank() || readiness.sim2PhoneNumber.isNotBlank()) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              if (readiness.sim1PhoneNumber.isNotBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = strings.simSlot1,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = readiness.sim1PhoneNumber,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                }
+              }
+              if (readiness.sim2PhoneNumber.isNotBlank()) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(
+                    text = strings.simSlot2,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                  )
+                  Text(
+                    text = readiness.sim2PhoneNumber,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurface,
+                  )
+                }
+              }
+            }
+          }
+
           val summaryText =
             when (simSlotFilter) {
               SimSlotFilter.ALL -> strings.simSlotRouteSummaryAll
@@ -1072,103 +1110,69 @@ fun SmsForwardRuleSheet(
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_input"),
         )
 
+        // Web Receiver Pairing Number / Code directly below the web link field (always visible)
+        OutlinedTextField(
+          value = webhookPairingNumber,
+          onValueChange = { next ->
+            webhookPairingNumber = next
+            webhookPairingEnabled = PairingNumberUtils.sanitize(next).isNotBlank()
+            errorText = null
+          },
+          label = { Text(strings.webhookReceiverPairingLabel) },
+          placeholder = { Text(strings.webhookReceiverPairingHint) },
+          leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+          trailingIcon = {
+            IconButton(
+              onClick = {
+                webhookPairingNumber = PairingNumberUtils.generateSixDigitCode()
+                webhookPairingEnabled = true
+                errorText = null
+              },
+              modifier = Modifier.testTag("sms_rule_generate_pairing_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = strings.webhookPairingGenerateBtn,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          },
+          supportingText = { Text(strings.webhookReceiverPairingHelper) },
+          singleLine = true,
+          textStyle = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+          ),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_pairing_number_input"),
+        )
+
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_pairing_card"),
         ) {
-          Column(
+          Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                Text(
-                  text = strings.webhookPairingEnableTitle,
-                  style = MaterialTheme.typography.titleSmall,
-                  fontWeight = FontWeight.Bold,
-                )
-                Text(
-                  text = strings.webhookPairingEnableDesc,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = webhookPairingEnabled,
-                onCheckedChange = { enabled ->
-                  webhookPairingEnabled = enabled
-                  errorText = null
-                  if (enabled && webhookPairingNumber.isBlank()) {
-                    webhookPairingNumber = PairingNumberUtils.generateSixDigitCode()
-                  }
-                },
-                modifier = Modifier.testTag("sms_rule_webhook_pairing_switch"),
+            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+              Text(
+                text = strings.webhookOnlyOtpTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = strings.webhookOnlyOtpDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
-
-            if (webhookPairingEnabled) {
-              OutlinedTextField(
-                value = webhookPairingNumber,
-                onValueChange = {
-                  webhookPairingNumber = it
-                  errorText = null
-                },
-                label = { Text(strings.webhookPairingNumberLabel) },
-                placeholder = { Text(strings.webhookPairingNumberHint) },
-                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-                trailingIcon = {
-                  IconButton(
-                    onClick = {
-                      webhookPairingNumber = PairingNumberUtils.generateSixDigitCode()
-                      errorText = null
-                    },
-                    modifier = Modifier.testTag("sms_rule_generate_pairing_btn"),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Refresh,
-                      contentDescription = strings.webhookPairingGenerateBtn,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
-                },
-                supportingText = { Text(strings.webhookPairingHelperNote) },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                  fontFamily = FontFamily.Monospace,
-                  fontWeight = FontWeight.Bold,
-                ),
-                modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_pairing_number_input"),
-              )
-            }
-
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
-                Text(
-                  text = strings.webhookOnlyOtpTitle,
-                  style = MaterialTheme.typography.titleSmall,
-                  fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                  text = strings.webhookOnlyOtpDesc,
-                  style = MaterialTheme.typography.bodySmall,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-              }
-              Switch(
-                checked = webhookOnlyOtp,
-                onCheckedChange = { webhookOnlyOtp = it },
-                modifier = Modifier.testTag("sms_rule_webhook_only_otp_switch"),
-              )
-            }
+            Switch(
+              checked = webhookOnlyOtp,
+              onCheckedChange = { webhookOnlyOtp = it },
+              modifier = Modifier.testTag("sms_rule_webhook_only_otp_switch"),
+            )
           }
         }
       }

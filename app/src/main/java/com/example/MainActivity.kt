@@ -2,9 +2,11 @@ package com.example
 
 import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -448,9 +450,12 @@ private fun AuthenticatedBartaAutoApp(
     }
 
   val phoneStatePermissionLauncher =
-    rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
       viewModel.refreshSystemReadiness()
-      if (!granted && activity != null &&
+      val phoneStateGranted =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+          PackageManager.PERMISSION_GRANTED
+      if (!phoneStateGranted && activity != null &&
         !ActivityCompat.shouldShowRequestPermissionRationale(
           activity,
           Manifest.permission.READ_PHONE_STATE,
@@ -458,6 +463,28 @@ private fun AuthenticatedBartaAutoApp(
       ) {
         showRestrictedPermissionDialog = true
       }
+    }
+
+  fun requestDualSimPermissions() {
+    val permissions =
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        arrayOf(
+          Manifest.permission.READ_PHONE_STATE,
+          Manifest.permission.READ_PHONE_NUMBERS,
+        )
+      } else {
+        arrayOf(Manifest.permission.READ_PHONE_STATE)
+      }
+    phoneStatePermissionLauncher.launch(permissions)
+  }
+
+  val accountDisplayName =
+    remember(currentUser, localAccountSession, demoSessionEmail) {
+      currentUser?.displayName?.takeIf { it.isNotBlank() }
+        ?: localAccountSession.displayName.takeIf { it.isNotBlank() }
+        ?: currentUser?.email?.substringBefore('@')?.takeIf { it.isNotBlank() }
+        ?: localAccountSession.email.substringBefore('@').takeIf { it.isNotBlank() }
+        ?: demoSessionEmail.substringBefore('@')
     }
 
   fun requestCoreSmsPermissions() {
@@ -1042,6 +1069,7 @@ private fun AuthenticatedBartaAutoApp(
             composable(ROUTE_HOME) {
               DashboardScreen(
                 uiState = uiState,
+                accountDisplayName = accountDisplayName,
                 onNavigateSchedules = {
                   automationMode = 1
                   navigateToTab(ROUTE_AUTOMATE)
@@ -1147,7 +1175,7 @@ private fun AuthenticatedBartaAutoApp(
                 onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
                 onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
                 onRequestSimPermission = {
-                  phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                  requestDualSimPermissions()
                 },
                 onRequestNotificationAccess = {
                   WhatsAppLauncher.openNotificationListenerSettings(context)
@@ -1214,7 +1242,7 @@ private fun AuthenticatedBartaAutoApp(
                 },
                 onRequestSmsPermission = { requestCoreSmsPermissions() },
                 onRequestSimPermission = {
-                  phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+                  requestDualSimPermissions()
                 },
                 onOpenAppInfo = { WhatsAppLauncher.openAppInfoSettings(context) },
                 onToggleAutoReturn = viewModel::setAutoReturnAfterSend,
@@ -1311,7 +1339,7 @@ private fun AuthenticatedBartaAutoApp(
       whatsAppBgConfig = uiState.whatsAppBackgroundConfig,
       onOpenWhatsAppBgSettings = { navigateToTab(ROUTE_SETTINGS) },
       onRequestSimPermission = {
-        phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        requestDualSimPermissions()
       },
       onRequestNotificationAccess = {
         WhatsAppLauncher.openNotificationListenerSettings(context)
@@ -1326,6 +1354,7 @@ private fun AuthenticatedBartaAutoApp(
           channels,
           targetEmail,
           targetWebhookUrl,
+          webhookPairingNumber,
           simSlotFilter,
           senderFilter,
           keywordFilter,
@@ -1410,6 +1439,8 @@ private fun AuthenticatedBartaAutoApp(
           targetEmail = if (hasEmail) targetEmail else "",
           telegramHandle = resolvedTelegramHandle,
           targetWebhookUrl = if (hasWebhook) targetWebhookUrl else "",
+          webhookPairingEnabled = hasWebhook && webhookPairingNumber.isNotBlank(),
+          webhookPairingNumber = if (hasWebhook) webhookPairingNumber else "",
           senderFilter = senderFilter,
           keywordFilter = keywordFilter,
           simSlotFilter = simSlotFilter,
@@ -1441,7 +1472,7 @@ private fun AuthenticatedBartaAutoApp(
             } else if (
               simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
             ) {
-              phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+              requestDualSimPermissions()
             }
           }
         }
@@ -1503,7 +1534,7 @@ private fun AuthenticatedBartaAutoApp(
         }
       },
       onRequestDualSimPermission = {
-        phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+        requestDualSimPermissions()
       },
       onRequestNotificationAccess = {
         WhatsAppLauncher.openNotificationListenerSettings(context)
@@ -1596,7 +1627,7 @@ private fun AuthenticatedBartaAutoApp(
           } else if (
             simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
           ) {
-            phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            requestDualSimPermissions()
           }
         }
       },
@@ -1858,7 +1889,7 @@ private fun AuthenticatedBartaAutoApp(
           } else if (
             simSlotFilter != SimSlotFilter.ALL && !uiState.readiness.hasPhoneStatePermission
           ) {
-            phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
+            requestDualSimPermissions()
           }
         }
       },

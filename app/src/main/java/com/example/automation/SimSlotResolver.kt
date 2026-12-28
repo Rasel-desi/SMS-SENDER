@@ -20,6 +20,14 @@ object SimSlotResolver {
     ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
       PackageManager.PERMISSION_GRANTED
 
+  fun hasPhoneNumbersPermission(context: Context): Boolean =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_NUMBERS) ==
+        PackageManager.PERMISSION_GRANTED || hasPhoneStatePermission(context)
+    } else {
+      hasPhoneStatePermission(context)
+    }
+
   @SuppressLint("MissingPermission")
   fun getSimCarrierNames(context: Context): Pair<String, String> {
     if (!hasPhoneStatePermission(context)) return "" to ""
@@ -37,6 +45,34 @@ object SimSlotResolver {
             ?: info.carrierName?.toString()?.takeIf { it.isNotBlank() }).orEmpty()
         }.orEmpty()
       sim1 to sim2
+    } catch (_: SecurityException) {
+      "" to ""
+    } catch (_: Exception) {
+      "" to ""
+    }
+  }
+
+  @SuppressLint("MissingPermission", "HardwareIds")
+  fun getSimPhoneNumbers(context: Context): Pair<String, String> {
+    if (!hasPhoneStatePermission(context) && !hasPhoneNumbersPermission(context)) return "" to ""
+    return try {
+      val manager = context.getSystemService(SubscriptionManager::class.java) ?: return "" to ""
+      val list = manager.activeSubscriptionInfoList.orEmpty()
+
+      fun readNumber(slotIndex: Int): String {
+        val info = list.firstOrNull { it.simSlotIndex == slotIndex } ?: return ""
+        val apiNumber =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            runCatching { manager.getPhoneNumber(info.subscriptionId) }.getOrNull().orEmpty()
+          } else {
+            ""
+          }
+        @Suppress("DEPRECATION")
+        val legacyNumber = runCatching { info.number }.getOrNull().orEmpty()
+        return (apiNumber.takeIf { it.isNotBlank() } ?: legacyNumber).trim()
+      }
+
+      readNumber(0) to readNumber(1)
     } catch (_: SecurityException) {
       "" to ""
     } catch (_: Exception) {

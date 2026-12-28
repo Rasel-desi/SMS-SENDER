@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
@@ -84,6 +85,7 @@ fun ModernCommandHeroCard(
   uiState: MainUiState,
   onOpenSetup: () -> Unit,
   onInspectStatus: (DashboardReadinessInspect) -> Unit,
+  accountDisplayName: String = "",
 ) {
   val strings = uiState.strings
   val readiness = uiState.readiness
@@ -167,6 +169,35 @@ fun ModernCommandHeroCard(
                   color = onBanner,
                   fontWeight = FontWeight.Bold,
                 )
+              }
+            }
+            if (accountDisplayName.isNotBlank()) {
+              Surface(
+                shape = CircleShape,
+                color = onBanner.copy(alpha = 0.22f),
+                border = BorderStroke(1.dp, onBanner.copy(alpha = 0.34f)),
+                modifier = Modifier.testTag("dash_account_name_badge"),
+              ) {
+                Row(
+                  modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                  verticalAlignment = Alignment.CenterVertically,
+                  horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                  Icon(
+                    imageVector = Icons.Rounded.Person,
+                    contentDescription = null,
+                    tint = onBanner,
+                    modifier = Modifier.size(14.dp),
+                  )
+                  Text(
+                    text = String.format(strings.dashWelcomeAccountFormat, accountDisplayName),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = onBanner,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
               }
             }
             Text(

@@ -80,9 +80,12 @@ data class SystemReadiness(
   val hasReadSmsPermission: Boolean = false,
   val hasSendSmsPermission: Boolean = false,
   val hasPhoneStatePermission: Boolean = false,
+  val hasPhoneNumbersPermission: Boolean = false,
   val hasNotificationListenerAccess: Boolean = false,
   val sim1CarrierName: String = "",
   val sim2CarrierName: String = "",
+  val sim1PhoneNumber: String = "",
+  val sim2PhoneNumber: String = "",
   val isWhatsAppBackgroundReady: Boolean = false,
 ) {
   val hasAnyWhatsApp: Boolean
@@ -588,6 +591,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private fun readSystemReadiness(): SystemReadiness =
     try {
       val (sim1Carrier, sim2Carrier) = SimSlotResolver.getSimCarrierNames(appContext)
+      val (sim1Phone, sim2Phone) = SimSlotResolver.getSimPhoneNumbers(appContext)
       SystemReadiness(
         isWhatsAppInstalled =
           WhatsAppLauncher.isPackageInstalled(appContext, WhatsAppType.WHATSAPP.packageName),
@@ -613,9 +617,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         hasReadSmsPermission = SmsForwarder.hasReadSmsPermission(appContext),
         hasSendSmsPermission = SmsForwarder.hasSendSmsPermission(appContext),
         hasPhoneStatePermission = SimSlotResolver.hasPhoneStatePermission(appContext),
+        hasPhoneNumbersPermission = SimSlotResolver.hasPhoneNumbersPermission(appContext),
         hasNotificationListenerAccess = WhatsAppLauncher.isNotificationListenerEnabled(appContext),
         sim1CarrierName = sim1Carrier,
         sim2CarrierName = sim2Carrier,
+        sim1PhoneNumber = sim1Phone,
+        sim2PhoneNumber = sim2Phone,
       )
     } catch (_: Exception) {
       SystemReadiness()

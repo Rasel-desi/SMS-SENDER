@@ -437,134 +437,96 @@ fun WebhookEndpointEditorSheet(
             }
           }
         }
+
+        // Web Receiver Pairing Number directly below the link field
+        OutlinedTextField(
+          value = pairingNumber,
+          onValueChange = { next ->
+            pairingNumber = next
+            pairingEnabled = PairingNumberUtils.sanitize(next).isNotBlank()
+            showPairingError = false
+          },
+          label = { Text(strings.webhookReceiverPairingLabel) },
+          placeholder = {
+            Text(
+              if (globalPairingNumber.isNotBlank()) {
+                String.format(
+                  strings.webhookEndpointPairingFallbackHintFormat,
+                  globalPairingNumber,
+                )
+              } else {
+                strings.webhookReceiverPairingHint
+              }
+            )
+          },
+          leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+          trailingIcon = {
+            IconButton(
+              onClick = {
+                pairingNumber = PairingNumberUtils.generateSixDigitCode()
+                pairingEnabled = true
+                showPairingError = false
+              },
+              modifier = Modifier.testTag("endpoint_editor_generate_pairing_btn"),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.Refresh,
+                contentDescription = strings.webhookPairingGenerateBtn,
+                modifier = Modifier.size(18.dp),
+              )
+            }
+          },
+          isError =
+            showPairingError ||
+              (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber)),
+          supportingText = {
+            if (
+              showPairingError ||
+                (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber))
+            ) {
+              Text(strings.webhookPairingInvalidError, color = StatusError)
+            } else {
+              Text(strings.webhookReceiverPairingHelper)
+            }
+          },
+          singleLine = true,
+          textStyle = MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+          ),
+          modifier = Modifier.fillMaxWidth().testTag("endpoint_editor_pairing_number_input"),
+        )
       }
 
-      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-
-      // OTP Pairing System & Pairing Number Field
+      // Only OTP Messages Toggle
       Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-        border =
-          BorderStroke(
-            1.dp,
-            if (pairingEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-            else MaterialTheme.colorScheme.outlineVariant,
-          ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = Modifier.fillMaxWidth().testTag("endpoint_editor_pairing_section"),
       ) {
-        Column(
-          modifier = Modifier.fillMaxWidth().padding(14.dp),
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
         ) {
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-              Text(
-                text = strings.webhookEndpointPairingTitle,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-              )
-              Text(
-                text = strings.webhookEndpointPairingDesc,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Switch(
-              checked = pairingEnabled,
-              onCheckedChange = { enabled ->
-                pairingEnabled = enabled
-                showPairingError = false
-                if (enabled && pairingNumber.isBlank() && globalPairingNumber.isBlank()) {
-                  pairingNumber = PairingNumberUtils.generateSixDigitCode()
-                }
-              },
-              modifier = Modifier.testTag("endpoint_editor_pairing_switch"),
+          Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(
+              text = strings.webhookOnlyOtpTitle,
+              style = MaterialTheme.typography.titleSmall,
+              fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+              text = strings.webhookOnlyOtpDesc,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
           }
-
-          AnimatedVisibility(visible = pairingEnabled) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-              OutlinedTextField(
-                value = pairingNumber,
-                onValueChange = {
-                  pairingNumber = it
-                  showPairingError = false
-                },
-                label = { Text(strings.webhookPairingNumberLabel) },
-                placeholder = {
-                  Text(
-                    if (globalPairingNumber.isNotBlank()) {
-                      String.format(
-                        strings.webhookEndpointPairingFallbackHintFormat,
-                        globalPairingNumber,
-                      )
-                    } else {
-                      strings.webhookPairingNumberHint
-                    }
-                  )
-                },
-                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
-                trailingIcon = {
-                  IconButton(
-                    onClick = {
-                      pairingNumber = PairingNumberUtils.generateSixDigitCode()
-                      showPairingError = false
-                    },
-                    modifier = Modifier.testTag("endpoint_editor_generate_pairing_btn"),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Rounded.Refresh,
-                      contentDescription = strings.webhookPairingGenerateBtn,
-                      modifier = Modifier.size(18.dp),
-                    )
-                  }
-                },
-                isError = showPairingError || (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber)),
-                supportingText = {
-                  if (showPairingError || (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber))) {
-                    Text(strings.webhookPairingInvalidError, color = StatusError)
-                  } else {
-                    Text(strings.webhookPairingHelperNote)
-                  }
-                },
-                singleLine = true,
-                textStyle = MaterialTheme.typography.bodyMedium.copy(
-                  fontFamily = FontFamily.Monospace,
-                  fontWeight = FontWeight.Bold,
-                ),
-                modifier = Modifier.fillMaxWidth().testTag("endpoint_editor_pairing_number_input"),
-              )
-            }
-          }
-
-          Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-          ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-              Text(
-                text = strings.webhookOnlyOtpTitle,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-              )
-              Text(
-                text = strings.webhookOnlyOtpDesc,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-            Switch(
-              checked = onlyOtpMessages,
-              onCheckedChange = { onlyOtpMessages = it },
-              modifier = Modifier.testTag("endpoint_editor_only_otp_switch"),
-            )
-          }
+          Switch(
+            checked = onlyOtpMessages,
+            onCheckedChange = { onlyOtpMessages = it },
+            modifier = Modifier.testTag("endpoint_editor_only_otp_switch"),
+          )
         }
       }
 

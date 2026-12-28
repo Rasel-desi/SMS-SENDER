@@ -80,6 +80,7 @@ fun DashboardScreen(
   onOpenUpdateCenter: () -> Unit = {},
   onOpenQuickTestSend: () -> Unit = {},
   onOpenDemoTest: () -> Unit = {},
+  accountDisplayName: String = "",
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -104,6 +105,7 @@ fun DashboardScreen(
           uiState = uiState,
           onOpenSetup = onNavigateSettings,
           onInspectStatus = { inspectedStatus = it },
+          accountDisplayName = accountDisplayName,
         )
       }
 
