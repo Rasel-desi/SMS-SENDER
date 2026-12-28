@@ -55,6 +55,7 @@ import com.example.data.WebUrlUtils
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -208,11 +209,15 @@ fun QuickTestSendSheet(
             Surface(
               shape = MaterialTheme.shapes.medium,
               color =
-                if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                if (isSelected) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
               border =
-                if (isSelected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                else null,
+                BorderStroke(
+                  width = if (isSelected) 1.5.dp else 1.dp,
+                  color =
+                    if (isSelected) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
               modifier =
                 Modifier.fillMaxWidth()
                   .clip(MaterialTheme.shapes.medium)
@@ -232,14 +237,17 @@ fun QuickTestSendSheet(
                   imageVector = if (isSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Person,
                   contentDescription = null,
                   tint =
-                    if (isSelected) MaterialTheme.colorScheme.primary
+                    if (isSelected) MaterialTheme.colorScheme.onPrimary
                     else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = recipient.displayName,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    color =
+                      if (isSelected) MaterialTheme.colorScheme.onPrimary
+                      else MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
@@ -247,7 +255,9 @@ fun QuickTestSendSheet(
                     Text(
                       text = secondaryDest,
                       style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      color =
+                        if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.9f)
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -255,12 +265,17 @@ fun QuickTestSendSheet(
                 }
                 Surface(
                   shape = MaterialTheme.shapes.small,
-                  color = MaterialTheme.colorScheme.surface,
+                  color =
+                    if (isSelected) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.2f)
+                    else MaterialTheme.colorScheme.surface,
                 ) {
                   Text(
                     text = strings.forwardChannelLabel(recipient.preferredPlatform),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    color =
+                      if (isSelected) MaterialTheme.colorScheme.onPrimary
+                      else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                   )
                 }
@@ -281,8 +296,9 @@ fun QuickTestSendSheet(
         ) {
           ForwardChannel.entries.forEach { ch ->
             val available = readiness.isChannelReady(ch)
+            val isSelected = selectedChannel == ch
             FilterChip(
-              selected = selectedChannel == ch,
+              selected = isSelected,
               onClick = {
                 selectedChannel = ch
                 errorText = null
@@ -291,8 +307,15 @@ fun QuickTestSendSheet(
                 val badge =
                   if (available) strings.forwardChannelLabel(ch)
                   else "${strings.forwardChannelLabel(ch)} (!)"
-                Text(badge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                  text = badge,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
               },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(isSelected),
               modifier = Modifier.testTag("quick_test_channel_${ch.name}"),
             )
           }

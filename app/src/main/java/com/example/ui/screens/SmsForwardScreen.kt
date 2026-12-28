@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Delete
@@ -73,6 +74,7 @@ import com.example.data.SmsForwardRuleEntity
 import com.example.data.SmsSendStatus
 import com.example.ui.MainUiState
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -197,6 +199,42 @@ fun SmsForwardScreen(
         )
       }
 
+      if (uiState.whatsAppBackgroundConfig.isActiveAndReady) {
+        item {
+          Surface(
+            shape = MaterialTheme.shapes.medium,
+            color = StatusSuccess.copy(alpha = 0.14f),
+            modifier = Modifier.fillMaxWidth().testTag("sms_screen_wa_bg_active_banner"),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              Icon(
+                imageVector = Icons.Rounded.CheckCircle,
+                contentDescription = null,
+                tint = StatusSuccess,
+                modifier = Modifier.size(20.dp),
+              )
+              Column(modifier = Modifier.weight(1f)) {
+                Text(
+                  text = strings.waBgActiveBannerTitle,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.Bold,
+                  color = StatusSuccess,
+                )
+                Text(
+                  text = strings.waBgActiveBannerDesc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+            }
+          }
+        }
+      }
+
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -208,10 +246,12 @@ fun SmsForwardScreen(
               selected = selectedSubTab == 0,
               onClick = { onSelectSubTab(0) },
               shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+              colors = AppSelectionStyles.segmentedButtonColors(),
               modifier = Modifier.testTag("sms_subtab_inbox"),
             ) {
               Text(
-                "${strings.smsTabInbox} (${uiState.incomingSmsList.size})",
+                text = "${strings.smsTabInbox} (${uiState.incomingSmsList.size})",
+                fontWeight = if (selectedSubTab == 0) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -220,10 +260,12 @@ fun SmsForwardScreen(
               selected = selectedSubTab == 1,
               onClick = { onSelectSubTab(1) },
               shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+              colors = AppSelectionStyles.segmentedButtonColors(),
               modifier = Modifier.testTag("sms_subtab_rules"),
             ) {
               Text(
-                "${strings.smsTabRules} (${uiState.smsRules.size})",
+                text = "${strings.smsTabRules} (${uiState.smsRules.size})",
+                fontWeight = if (selectedSubTab == 1) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -350,10 +392,28 @@ fun SmsForwardScreen(
                           SimSlotResolver.isWhatsAppSource(it.simSlotIndex)
                         }
                     }
+                  val isSelected = inboxSimFilter == slotFilter
                   FilterChip(
-                    selected = inboxSimFilter == slotFilter,
+                    selected = isSelected,
                     onClick = { inboxSimFilter = slotFilter },
-                    label = { Text("${strings.simSlotFilterLabel(slotFilter)} ($count)") },
+                    leadingIcon =
+                      if (isSelected) {
+                        {
+                          Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                      } else null,
+                    label = {
+                      Text(
+                        text = "${strings.simSlotFilterLabel(slotFilter)} ($count)",
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      )
+                    },
+                    colors = AppSelectionStyles.filterChipColors(),
+                    border = AppSelectionStyles.filterChipBorder(isSelected),
                     modifier =
                       Modifier.testTag("sms_inbox_sim_filter_${slotFilter.name.lowercase()}"),
                   )
@@ -502,10 +562,28 @@ fun SmsForwardScreen(
                     SimSlotFilter.WHATSAPP ->
                       uiState.smsRules.count { it.simSlotFilter == SimSlotFilter.WHATSAPP }
                   }
+                val isSelected = selectedRuleSimFilter == slotFilter
                 FilterChip(
-                  selected = selectedRuleSimFilter == slotFilter,
+                  selected = isSelected,
                   onClick = { selectedRuleSimFilter = slotFilter },
-                  label = { Text("${strings.simSlotFilterLabel(slotFilter)} ($count)") },
+                  leadingIcon =
+                    if (isSelected) {
+                      {
+                        Icon(
+                          imageVector = Icons.Rounded.Check,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                      }
+                    } else null,
+                  label = {
+                    Text(
+                      text = "${strings.simSlotFilterLabel(slotFilter)} ($count)",
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    )
+                  },
+                  colors = AppSelectionStyles.filterChipColors(),
+                  border = AppSelectionStyles.filterChipBorder(isSelected),
                   modifier =
                     Modifier.testTag("sms_rules_sim_filter_${slotFilter.name.lowercase()}"),
                 )

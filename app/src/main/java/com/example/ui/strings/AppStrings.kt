@@ -500,26 +500,45 @@ sealed class AppStrings {
   abstract val cloudRestoreEmptyMsg: String
   abstract val cloudSyncErrorFormat: String
   abstract val updateHiddenDefaultActiveLabel: String
-  abstract val aiAssistantTitle: String
-  abstract val aiAssistantSubtitle: String
-  abstract val aiAssistantOpenBtn: String
-  abstract val aiTabAnalyzeSms: String
-  abstract val aiTabWriteMessage: String
-  abstract val aiAnalyzeInputLabel: String
-  abstract val aiAnalyzeInputHint: String
-  abstract val aiAnalyzeBtn: String
-  abstract val aiWriterInputLabel: String
-  abstract val aiWriterInputHint: String
-  abstract val aiGenerateBtn: String
-  abstract val aiThinkingLabel: String
-  abstract val aiCategoryLabel: String
-  abstract val aiSummaryLabel: String
-  abstract val aiSuggestedFilterLabel: String
-  abstract val aiSecurityNoteLabel: String
-  abstract val aiQuickPromptReminder: String
-  abstract val aiQuickPromptGreeting: String
-  abstract val aiQuickPromptOtpFilter: String
-  abstract val aiRecentSmsPickLabel: String
+  abstract val dashQuickSendCardTitle: String
+  abstract val dashQuickSendCardSubtitle: String
+  abstract val dashQuickSendOpenBtn: String
+  abstract val drawerMenuContentDesc: String
+  abstract val drawerSectionMain: String
+  abstract val drawerSectionTools: String
+  abstract val drawerSectionApp: String
+  abstract val drawerItemDashboard: String
+  abstract val drawerItemIncomingSms: String
+  abstract val drawerItemForwardRules: String
+  abstract val drawerItemSchedules: String
+  abstract val drawerItemOtpRouter: String
+  abstract val drawerItemContacts: String
+  abstract val drawerItemGroups: String
+  abstract val drawerItemLogs: String
+  abstract val drawerItemWebhooks: String
+  abstract val drawerItemQuickSend: String
+  abstract val drawerItemDemoTest: String
+  abstract val drawerItemAppUpdate: String
+  abstract val drawerItemSettings: String
+  abstract val drawerItemDeveloper: String
+  abstract val drawerAccountSignedInBadge: String
+  abstract val drawerSystemReadyFormat: String
+  abstract val drawerQuickThemeLight: String
+  abstract val drawerQuickThemeDark: String
+  abstract val inAppUpdateTitle: String
+  abstract val inAppUpdateNoUninstallBadge: String
+  abstract val inAppUpdateNoUninstallNote: String
+  abstract val inAppUpdatePlayAvailableTitle: String
+  abstract val inAppUpdatePlayAvailableDescFormat: String
+  abstract val inAppUpdatePlayDownloadingFormat: String
+  abstract val inAppUpdatePlayReadyTitle: String
+  abstract val inAppUpdatePlayReadyDesc: String
+  abstract val inAppUpdateStartPlayBtn: String
+  abstract val inAppUpdateRestartInstallBtn: String
+  abstract val inAppUpdateInstallingLabel: String
+  abstract val inAppUpdateOpenCenterBtn: String
+  abstract val inAppUpdateCancelledToast: String
+  abstract val inAppUpdateFailedToast: String
   abstract val authOrDemoDivider: String
   abstract val authDemoEmailLabel: String
   abstract val authDemoEmailHint: String
@@ -578,6 +597,127 @@ sealed class AppStrings {
   abstract val webhookMethodPostBadge: String
   abstract val webhookGlobalHeadersIncludedBadge: String
   abstract val webhookEndpointOnlyHeadersBadge: String
+  abstract val webhookPairingSectionTitle: String
+  abstract val webhookPairingSectionSubtitle: String
+  abstract val webhookPairingEnableTitle: String
+  abstract val webhookPairingEnableDesc: String
+  abstract val webhookPairingNumberLabel: String
+  abstract val webhookPairingNumberHint: String
+  abstract val webhookPairingGenerateBtn: String
+  abstract val webhookPairingSaveBtn: String
+  abstract val webhookPairingActiveBadgeFormat: String
+  abstract val webhookPairingOffBadge: String
+  abstract val webhookPairingInvalidError: String
+  abstract val webhookPairingSavedToastFormat: String
+  abstract val webhookPairingDisabledToast: String
+  abstract val webhookPairingHelperNote: String
+  abstract val webhookEndpointPairingTitle: String
+  abstract val webhookEndpointPairingDesc: String
+  abstract val webhookEndpointPairingFallbackHintFormat: String
+  abstract val webhookOnlyOtpTitle: String
+  abstract val webhookOnlyOtpDesc: String
+  abstract val webhookOnlyOtpBadge: String
+  abstract val authTabLogin: String
+  abstract val authTabRegister: String
+  abstract val authTabRecover: String
+  abstract val authEmailLabel: String
+  abstract val authEmailHint: String
+  abstract val authPasswordLabel: String
+  abstract val authPasswordHint: String
+  abstract val authConfirmPasswordLabel: String
+  abstract val authNewPasswordLabel: String
+  abstract val authFullNameLabel: String
+  abstract val authFullNameHint: String
+  abstract val authShowPasswordDesc: String
+  abstract val authHidePasswordDesc: String
+  abstract val authLoginBtn: String
+  abstract val authCreateAccountBtn: String
+  abstract val authForgotPasswordBtn: String
+  abstract val authNoAccountPrompt: String
+  abstract val authRegisterNowBtn: String
+  abstract val authHaveAccountPrompt: String
+  abstract val authBackToLoginBtn: String
+  abstract val authSecurityQuestionLabel: String
+  abstract val authSecurityQuestion0: String
+  abstract val authSecurityQuestion1: String
+  abstract val authSecurityQuestion2: String
+  abstract val authSecurityQuestion3: String
+  abstract val authRecoveryAnswerLabel: String
+  abstract val authRecoveryAnswerHint: String
+  abstract val authRecoveryHelperNote: String
+  abstract val authFindAccountBtn: String
+  abstract val authResetPasswordBtn: String
+  abstract val authChangeEmailBtn: String
+  abstract val authOrOtherOptionsDivider: String
+  abstract val authDemoSectionToggle: String
+  abstract val authPasswordStrengthWeak: String
+  abstract val authPasswordStrengthFair: String
+  abstract val authPasswordStrengthGood: String
+  abstract val authPasswordStrengthStrong: String
+  abstract val authErrInvalidEmail: String
+  abstract val authErrEmptyName: String
+  abstract val authErrWeakPassword: String
+  abstract val authErrPasswordMismatch: String
+  abstract val authErrEmptyRecoveryAnswer: String
+  abstract val authErrAccountExists: String
+  abstract val authErrAccountNotFound: String
+  abstract val authErrWrongPasswordFormat: String
+  abstract val authErrWrongRecoveryFormat: String
+  abstract val authErrAccountLockedFormat: String
+  abstract val authPasswordResetSuccessMsg: String
+  abstract val authRegisterSuccessMsg: String
+  abstract val emailAccountBadge: String
+  abstract val emailAccountTitle: String
+  abstract val emailAccountSubtitle: String
+  abstract val selectOneOrMoreChannelsHint: String
+  abstract val selectedChannelsCountFormat: String
+  abstract val validationSelectAtLeastOneChannel: String
+  abstract val multiChannelDispatchSummaryToastFormat: String
+  abstract val waBgSavedToast: String
+  abstract val waBgInvalidTestPhoneToast: String
+  abstract val waBgSendSuccessToast: String
+  abstract val waBgSendFailedToastFormat: String
+  abstract val waBgActiveBannerTitle: String
+  abstract val waBgActiveBannerDesc: String
+  abstract val waBgInactiveBannerTitle: String
+  abstract val waBgInactiveBannerDesc: String
+  abstract val waBgConfigureBtn: String
+  abstract val waBgCardTitle: String
+  abstract val waBgCardSubtitle: String
+  abstract val waBgEnableSwitchTitle: String
+  abstract val waBgEnableSwitchDesc: String
+  abstract val waBgProviderLabel: String
+  abstract val waBgProviderMetaCloud: String
+  abstract val waBgProviderCustomGateway: String
+  abstract val waBgPhoneNumberIdLabel: String
+  abstract val waBgPhoneNumberIdHint: String
+  abstract val waBgAccessTokenLabel: String
+  abstract val waBgAccessTokenHint: String
+  abstract val waBgApiVersionLabel: String
+  abstract val waBgGatewayUrlLabel: String
+  abstract val waBgGatewayUrlHint: String
+  abstract val waBgAuthHeaderLabel: String
+  abstract val waBgSaveConfigBtn: String
+  abstract val waBgStatusReady: String
+  abstract val waBgStatusNeedsSetup: String
+  abstract val waBgStatusOff: String
+  abstract val waBgTestSectionTitle: String
+  abstract val waBgTestPhoneLabel: String
+  abstract val waBgTestMessageLabel: String
+  abstract val waBgTestSendBtn: String
+  abstract val waBgTestSending: String
+  abstract val waBgStatusAccepted: String
+  abstract val waBgStatusFailed: String
+  abstract val waBgSetupGuideNote: String
+  abstract val waBgBadgeShort: String
+
+  fun securityQuestionByIndex(index: Int): String =
+    when (index) {
+      1 -> authSecurityQuestion1
+      2 -> authSecurityQuestion2
+      3 -> authSecurityQuestion3
+      else -> authSecurityQuestion0
+    }
 
   fun repeatLabel(mode: RepeatMode): String =
     when (mode) {
@@ -598,6 +738,8 @@ sealed class AppStrings {
   fun logStatusLabel(status: LogStatus): String =
     when (status) {
       LogStatus.AUTO_SENT -> if (isBengali) "অটো পাঠানো হয়েছে" else "Auto-Sent"
+      LogStatus.WHATSAPP_API_SENT ->
+        if (isBengali) "ব্যাকগ্রাউন্ড WhatsApp-এ গেছে" else "Background WhatsApp Sent"
       LogStatus.OPENED_CHAT -> if (isBengali) "চ্যাট খোলা হয়েছে" else "Chat Opened"
       LogStatus.TRIGGERED -> if (isBengali) "নোটিফিকেশন পাঠানো" else "Alert Posted"
       LogStatus.SMS_FORWARDED -> if (isBengali) "SMS ফরওয়ার্ড হয়েছে" else "SMS Forwarded"
@@ -1213,40 +1355,62 @@ sealed class AppStrings {
     override val cloudRestoreEmptyMsg = "ক্লাউডে কোনো সংরক্ষিত ব্যাকআপ পাওয়া যায়নি"
     override val cloudSyncErrorFormat = "ক্লাউড সিঙ্ক ব্যর্থ: %s"
     override val updateHiddenDefaultActiveLabel = "ডিফল্ট সুরক্ষিত আপডেট সার্ভার সক্রিয় আছে"
-    override val aiAssistantTitle = "AI স্মার্ট SMS অ্যাসিস্ট্যান্ট"
-    override val aiAssistantSubtitle =
-      "যেকোনো SMS বিশ্লেষণ করে OTP, ফিল্টার সাজেশন ও অটো মেসেজ তৈরি করুন তাৎক্ষণিকভাবে।"
-    override val aiAssistantOpenBtn = "AI খুলুন"
-    override val aiTabAnalyzeSms = "SMS বিশ্লেষণ"
-    override val aiTabWriteMessage = "মেসেজ লিখুন"
-    override val aiAnalyzeInputLabel = "বিশ্লেষণের জন্য SMS টেক্সট"
-    override val aiAnalyzeInputHint = "যেমন: bKash: Your OTP is 482910. Cash In Tk 1,500..."
-    override val aiAnalyzeBtn = "AI দিয়ে বিশ্লেষণ করুন"
-    override val aiWriterInputLabel = "কী ধরনের মেসেজ বা সহায়তা চান?"
-    override val aiWriterInputHint = "যেমন: অফিসের মিটিং রিমাইন্ডার বা গ্রাহকের শুভেচ্ছা মেসেজ লিখে দাও..."
-    override val aiGenerateBtn = "AI দিয়ে তৈরি করুন"
-    override val aiThinkingLabel = "AI উত্তর তৈরি করছে..."
-    override val aiCategoryLabel = "ধরন"
-    override val aiSummaryLabel = "সারসংক্ষেপ"
-    override val aiSuggestedFilterLabel = "সাজেস্টেড ফিল্টার (সেন্ডার / কীওয়ার্ড)"
-    override val aiSecurityNoteLabel = "নিরাপত্তা নোট"
-    override val aiQuickPromptReminder = "মিটিং রিমাইন্ডার"
-    override val aiQuickPromptGreeting = "ক্লায়েন্ট শুভেচ্ছা"
-    override val aiQuickPromptOtpFilter = "OTP রুল টিপস"
-    override val aiRecentSmsPickLabel = "সাম্প্রতিক SMS থেকে বাছুন"
+    override val dashQuickSendCardTitle = "তাৎক্ষণিক টেস্ট সেন্ড"
+    override val dashQuickSendCardSubtitle =
+      "WhatsApp, SMS বা ওয়েব লিংকে সরাসরি এক ক্লিকে টেস্ট মেসেজ পাঠিয়ে যাচাই করুন।"
+    override val dashQuickSendOpenBtn = "টেস্ট পাঠান"
+    override val drawerMenuContentDesc = "সাইড মেনু খুলুন"
+    override val drawerSectionMain = "মূল ফিচারসমূহ"
+    override val drawerSectionTools = "ওয়েব লিংক ও টুলস"
+    override val drawerSectionApp = "অ্যাপ ও সিস্টেম"
+    override val drawerItemDashboard = "ড্যাশবোর্ড"
+    override val drawerItemIncomingSms = "ইনকামিং SMS ইনবক্স"
+    override val drawerItemForwardRules = "SMS ফরওয়ার্ড নিয়ম"
+    override val drawerItemSchedules = "শিডিউল অটো-সেন্ড"
+    override val drawerItemOtpRouter = "মাল্টি-প্রোফাইল OTP রাউটার"
+    override val drawerItemContacts = "কন্টাক্ট তালিকা"
+    override val drawerItemGroups = "কন্টাক্ট গ্রুপ"
+    override val drawerItemLogs = "ডেলিভারি লগস"
+    override val drawerItemWebhooks = "ওয়েববুক ও OTP পিয়ারিং"
+    override val drawerItemQuickSend = "তাৎক্ষণিক টেস্ট সেন্ড"
+    override val drawerItemDemoTest = "অটোমেশন ডেমো টেস্ট"
+    override val drawerItemAppUpdate = "ইন-অ্যাপ আপডেট"
+    override val drawerItemSettings = "সেটিংস ও পারমিশন"
+    override val drawerItemDeveloper = "ডেভেলপার পরিচিতি"
+    override val drawerAccountSignedInBadge = "ক্লাউড সিঙ্ক"
+    override val drawerSystemReadyFormat = "সিস্টেম প্রস্তুত: %d/%d"
+    override val drawerQuickThemeLight = "লাইট মোড"
+    override val drawerQuickThemeDark = "ডার্ক মোড"
+    override val inAppUpdateTitle = "ইন-অ্যাপ আপডেট সেন্টার"
+    override val inAppUpdateNoUninstallBadge = "আনইন্সটল ছাড়াই আপডেট"
+    override val inAppUpdateNoUninstallNote =
+      "অ্যাপটি আনইন্সটল না করেই সরাসরি এখান থেকে নতুন ভার্সনে আপডেট করতে পারবেন — আপনার সব নিয়ম, কন্টাক্ট ও ডেটা সুরক্ষিত থাকবে।"
+    override val inAppUpdatePlayAvailableTitle = "সরাসরি ইন-অ্যাপ আপডেট প্রস্তুত"
+    override val inAppUpdatePlayAvailableDescFormat =
+      "নতুন ভার্সন (Build %d) সরাসরি অ্যাপের ভেতর থেকেই ইনস্টল করা যাবে।"
+    override val inAppUpdatePlayDownloadingFormat = "আপডেট ডাউনলোড হচ্ছে... %d%%"
+    override val inAppUpdatePlayReadyTitle = "আপডেট ডাউনলোড সম্পন্ন"
+    override val inAppUpdatePlayReadyDesc =
+      "অ্যাপটি আনইন্সটল না করেই ইনস্টল সম্পন্ন করতে নিচের বাটনে ট্যাপ করুন।"
+    override val inAppUpdateStartPlayBtn = "অ্যাপ থেকেই আপডেট করুন"
+    override val inAppUpdateRestartInstallBtn = "রিস্টার্ট করে আপডেট সম্পন্ন করুন"
+    override val inAppUpdateInstallingLabel = "আপডেট ইনস্টল হচ্ছে..."
+    override val inAppUpdateOpenCenterBtn = "আপডেট সেন্টার খুলুন"
+    override val inAppUpdateCancelledToast = "ইন-অ্যাপ আপডেট বাতিল করা হয়েছে"
+    override val inAppUpdateFailedToast = "ইন-অ্যাপ আপডেট চালু করা যায়নি, রিলিজ লিংক থেকে চেষ্টা করুন"
     override val authOrDemoDivider = "অথবা ডেমো ইমেইল দিয়ে লগিন"
     override val authDemoEmailLabel = "ডেমো ইমেইল ঠিকানা"
     override val authDemoEmailHint = "যেমন: demo@smssender.app"
     override val authDemoQuickFillBtn = "ডিফল্ট ডেমো ইমেইল"
     override val authDemoSignInBtn = "ডেমো ইমেইল দিয়ে লগিন করুন"
     override val authDemoHelperNote =
-      "রিয়েল ইমেইল ছাড়াই অ্যাপের সব SMS অটোমেশন, OTP রাউটার, ডেমো টেস্ট ও AI ফাংশান ব্যবহার করতে পারবেন।"
+      "রিয়েল ইমেইল ছাড়াই অ্যাপের সব SMS অটোমেশন, OTP পিয়ারিং, ওয়েববুক ও ডেমো টেস্ট ফাংশান ব্যবহার করতে পারবেন।"
     override val authDemoInvalidEmailError =
       "অনুগ্রহ করে সঠিক ইমেইল ফরম্যাট লিখুন (যেমন: demo@smssender.app)"
     override val demoModeTitle = "ডেমো অ্যাকাউন্ট সক্রিয়"
     override val demoModeBadge = "ডেমো মোড"
     override val demoModeSubtitle =
-      "সব অটোমেশন ও AI ফাংশান লোকাল মোডে চালু আছে। ক্লাউড ব্যাকআপ ও সিঙ্ক চালু করতে চাইলে Google দিয়ে কানেক্ট করুন।"
+      "সব অটোমেশন ও ওয়েববুক ফাংশান লোকাল মোডে চালু আছে। ক্লাউড ব্যাকআপ ও সিঙ্ক চালু করতে চাইলে Google দিয়ে কানেক্ট করুন।"
     override val demoUpgradeGoogleBtn = "Google ক্লাউড কানেক্ট"
     override val webhookScreenTitle = "ওয়েববুক সেটিংস"
     override val webhookScreenSubtitle =
@@ -1303,6 +1467,138 @@ sealed class AppStrings {
     override val webhookMethodPostBadge = "POST"
     override val webhookGlobalHeadersIncludedBadge = "গ্লোবাল হেডার যুক্ত"
     override val webhookEndpointOnlyHeadersBadge = "শুধু এন্ডপয়েন্ট হেডার"
+    override val webhookPairingSectionTitle = "ওয়েব লিংক OTP পিয়ারিং সিস্টেম"
+    override val webhookPairingSectionSubtitle =
+      "ওয়েব লিংকে OTP পাঠানোর জন্য পিয়ারিং সিস্টেম চালু করুন এবং আপনার পিয়ারিং নাম্বার বসান।"
+    override val webhookPairingEnableTitle = "OTP পিয়ারিং সিস্টেম চালু করুন"
+    override val webhookPairingEnableDesc =
+      "চালু থাকলে প্রতিটি ওয়েব লিংক POST-এ পিয়ারিং নাম্বার (JSON ও X-Pairing-Number হেডার) যুক্ত হবে"
+    override val webhookPairingNumberLabel = "পিয়ারিং নাম্বার (Pairing Number)"
+    override val webhookPairingNumberHint = "যেমন: 482910 বা PAIR-101"
+    override val webhookPairingGenerateBtn = "অটো নাম্বার"
+    override val webhookPairingSaveBtn = "পিয়ারিং সেভ করুন"
+    override val webhookPairingActiveBadgeFormat = "পিয়ারিং: %s"
+    override val webhookPairingOffBadge = "পিয়ারিং বন্ধ"
+    override val webhookPairingInvalidError =
+      "সঠিক পিয়ারিং নাম্বার লিখুন (অন্তত ২ অক্ষর/সংখ্যা, যেমন: 482910 বা PAIR-101)"
+    override val webhookPairingSavedToastFormat = "ওয়েব লিংক পিয়ারিং সিস্টেম চালু হয়েছে (%s)"
+    override val webhookPairingDisabledToast = "ওয়েব লিংক পিয়ারিং সিস্টেম বন্ধ করা হয়েছে"
+    override val webhookPairingHelperNote =
+      "URL-এ {{pairingNumber}} বা {{pairingCode}} বসাতে পারেন — এছাড়াও JSON বডি ও X-Pairing-Number হেডারে স্বয়ংক্রিয়ভাবে যাবে।"
+    override val webhookEndpointPairingTitle = "এই ওয়েব লিংকে OTP পিয়ারিং চালু করুন"
+    override val webhookEndpointPairingDesc =
+      "এই এন্ডপয়েন্টের জন্য আলাদা পিয়ারিং নাম্বার সেট করুন (ফাঁকা রাখলে গ্লোবাল পিয়ারিং নাম্বার যাবে)"
+    override val webhookEndpointPairingFallbackHintFormat = "ফাঁকা রাখলে গ্লোবাল পিয়ারিং (%s) ব্যবহৃত হবে"
+    override val webhookOnlyOtpTitle = "শুধুমাত্র OTP মেসেজ পাঠান"
+    override val webhookOnlyOtpDesc =
+      "চালু থাকলে মেসেজে ৪-৮ সংখ্যার OTP কোড থাকলেই কেবল এই ওয়েব লিংকে পাঠানো হবে"
+    override val webhookOnlyOtpBadge = "শুধু OTP"
+    override val authTabLogin = "লগিন"
+    override val authTabRegister = "রেজিস্ট্রেশন"
+    override val authTabRecover = "রিকভারি"
+    override val authEmailLabel = "ইমেইল ঠিকানা"
+    override val authEmailHint = "যেমন: name@example.com"
+    override val authPasswordLabel = "পাসওয়ার্ড"
+    override val authPasswordHint = "কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড"
+    override val authConfirmPasswordLabel = "পাসওয়ার্ড নিশ্চিত করুন"
+    override val authNewPasswordLabel = "নতুন পাসওয়ার্ড"
+    override val authFullNameLabel = "পূর্ণ নাম"
+    override val authFullNameHint = "আপনার নাম লিখুন"
+    override val authShowPasswordDesc = "পাসওয়ার্ড দেখুন"
+    override val authHidePasswordDesc = "পাসওয়ার্ড লুকান"
+    override val authLoginBtn = "ইমেইল ও পাসওয়ার্ড দিয়ে লগিন"
+    override val authCreateAccountBtn = "নতুন অ্যাকাউন্ট তৈরি করুন"
+    override val authForgotPasswordBtn = "পাসওয়ার্ড ভুলে গেছেন?"
+    override val authNoAccountPrompt = "অ্যাকাউন্ট নেই?"
+    override val authRegisterNowBtn = "রেজিস্ট্রেশন করুন"
+    override val authHaveAccountPrompt = "আগে থেকেই অ্যাকাউন্ট আছে?"
+    override val authBackToLoginBtn = "লগিনে ফিরে যান"
+    override val authSecurityQuestionLabel = "পাসওয়ার্ড রিকভারি প্রশ্ন"
+    override val authSecurityQuestion0 = "আপনার প্রিয় শহরের নাম কী?"
+    override val authSecurityQuestion1 = "আপনার প্রথম স্কুলের নাম কী?"
+    override val authSecurityQuestion2 = "আপনার প্রিয় খাবারের নাম কী?"
+    override val authSecurityQuestion3 = "আপনার গোপন রিকভারি কোড বা শব্দ"
+    override val authRecoveryAnswerLabel = "রিকভারি উত্তর / গোপন কোড"
+    override val authRecoveryAnswerHint = "পাসওয়ার্ড ভুলে গেলে রিসেট করতে এটি লাগবে"
+    override val authRecoveryHelperNote =
+      "অ্যাকাউন্টের ইমেইল দিন, তারপর আপনার রিকভারি উত্তর যাচাই করে নতুন পাসওয়ার্ড সেট করুন।"
+    override val authFindAccountBtn = "অ্যাকাউন্ট খুঁজুন"
+    override val authResetPasswordBtn = "নতুন পাসওয়ার্ড সেট করুন"
+    override val authChangeEmailBtn = "ইমেইল পরিবর্তন করুন"
+    override val authOrOtherOptionsDivider = "অথবা অন্য মাধ্যমে লগিন"
+    override val authDemoSectionToggle = "ডেমো ইমেইল দিয়ে তাৎক্ষণিক লগিন"
+    override val authPasswordStrengthWeak = "দুর্বল (কমপক্ষে ৬ অক্ষর)"
+    override val authPasswordStrengthFair = "মোটামুটি"
+    override val authPasswordStrengthGood = "ভালো"
+    override val authPasswordStrengthStrong = "শক্তিশালী"
+    override val authErrInvalidEmail = "অনুগ্রহ করে সঠিক ইমেইল ঠিকানা লিখুন।"
+    override val authErrEmptyName = "অনুগ্রহ করে আপনার নাম লিখুন।"
+    override val authErrWeakPassword = "পাসওয়ার্ড কমপক্ষে ৬ অক্ষরের হতে হবে।"
+    override val authErrPasswordMismatch = "দুই ঘরের পাসওয়ার্ড এক নয়।"
+    override val authErrEmptyRecoveryAnswer = "কমপক্ষে ২ অক্ষরের রিকভারি উত্তর লিখুন।"
+    override val authErrAccountExists = "এই ইমেইলে আগেই অ্যাকাউন্ট রয়েছে। সরাসরি লগিন করুন।"
+    override val authErrAccountNotFound =
+      "এই ইমেইলে কোনো অ্যাকাউন্ট পাওয়া যায়নি। নতুন অ্যাকাউন্ট তৈরি করতে রেজিস্ট্রেশন করুন।"
+    override val authErrWrongPasswordFormat = "পাসওয়ার্ড সঠিক নয়। আর %d বার চেষ্টা করতে পারবেন।"
+    override val authErrWrongRecoveryFormat =
+      "রিকভারি উত্তর মেলেনি। আর %d বার চেষ্টা করতে পারবেন।"
+    override val authErrAccountLockedFormat =
+      "অনেকবার ভুল চেষ্টার কারণে সাময়িকভাবে লক আছে। %d সেকেন্ড পর আবার চেষ্টা করুন।"
+    override val authPasswordResetSuccessMsg =
+      "পাসওয়ার্ড সফলভাবে রিসেট হয়েছে! এখন নতুন পাসওয়ার্ড দিয়ে লগিন করুন।"
+    override val authRegisterSuccessMsg = "অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে!"
+    override val emailAccountBadge = "ইমেইল অ্যাকাউন্ট"
+    override val emailAccountTitle = "ইমেইল অ্যাকাউন্ট সক্রিয়"
+    override val emailAccountSubtitle =
+      "আপনার পাসওয়ার্ড সুরক্ষিতভাবে সংরক্ষিত আছে এবং সব অটোমেশন চালু রয়েছে। ক্লাউড ব্যাকআপ ও সিঙ্ক চালু করতে চাইলে Google যুক্ত করতে পারেন।"
+    override val selectOneOrMoreChannelsHint =
+      "একসাথে এক বা একাধিক মাধ্যম সিলেক্ট করুন — নির্ধারিত সময়ে সব মাধ্যমেই পাঠানো হবে"
+    override val selectedChannelsCountFormat = "%dটি মাধ্যম সিলেক্টেড"
+    override val validationSelectAtLeastOneChannel = "কমপক্ষে ১টি পাঠানোর মাধ্যম সিলেক্ট করুন।"
+    override val multiChannelDispatchSummaryToastFormat =
+      "%d/%d টি মাধ্যমে পাঠানো হয়েছে — লগে বিস্তারিত স্ট্যাটাস দেখুন"
+    override val waBgSavedToast = "ব্যাকগ্রাউন্ড WhatsApp সেটিংস সংরক্ষিত হয়েছে"
+    override val waBgInvalidTestPhoneToast = "টেস্ট পাঠানোর জন্য সঠিক WhatsApp নম্বর দিন"
+    override val waBgSendSuccessToast = "ব্যাকগ্রাউন্ড থেকে সরাসরি WhatsApp-এ পাঠানো হয়েছে"
+    override val waBgSendFailedToastFormat = "পাঠানো ব্যর্থ: %s"
+    override val waBgActiveBannerTitle = "ব্যাকগ্রাউন্ড WhatsApp ডাইরেক্ট সেন্ড চালু"
+    override val waBgActiveBannerDesc =
+      "ডিভাইসের WhatsApp অ্যাপে না ঢুকেই সরাসরি ব্যাকগ্রাউন্ড থেকে প্রাপকের WhatsApp-এ যাবে ও লগে স্ট্যাটাস দেখা যাবে।"
+    override val waBgInactiveBannerTitle = "WhatsApp ব্যাকগ্রাউন্ড সেন্ড সেটআপ করুন"
+    override val waBgInactiveBannerDesc =
+      "অ্যাপ না খুলে ব্যাকগ্রাউন্ড থেকেই সরাসরি WhatsApp-এ পাঠাতে চাইলে সেটিংস থেকে Cloud API / Gateway যুক্ত করুন।"
+    override val waBgConfigureBtn = "সেটআপ করুন"
+    override val waBgCardTitle = "ব্যাকগ্রাউন্ড WhatsApp ডাইরেক্ট সেন্ড"
+    override val waBgCardSubtitle =
+      "ডিভাইসের WhatsApp অ্যাপে প্রবেশ না করেই অ্যাপের ব্যাকগ্রাউন্ড থেকে সরাসরি প্রাপকের WhatsApp-এ মেসেজ ও ফরওয়ার্ড পাঠান এবং ডেলিভারি স্ট্যাটাস দেখুন।"
+    override val waBgEnableSwitchTitle = "ব্যাকগ্রাউন্ড WhatsApp সেন্ড চালু করুন"
+    override val waBgEnableSwitchDesc =
+      "চালু থাকলে WhatsApp ফরওয়ার্ড বা অটো মেসেজ পাঠালে ডিভাইসের WhatsApp খুলবে না, সরাসরি ব্যাকগ্রাউন্ড API দিয়ে যাবে।"
+    override val waBgProviderLabel = "ব্যাকগ্রাউন্ড কানেকশন মাধ্যম"
+    override val waBgProviderMetaCloud = "Meta Cloud API"
+    override val waBgProviderCustomGateway = "কাস্টম গেটওয়ে"
+    override val waBgPhoneNumberIdLabel = "WhatsApp Phone Number ID"
+    override val waBgPhoneNumberIdHint = "যেমন: 109876543210987"
+    override val waBgAccessTokenLabel = "API Access Token / Secret"
+    override val waBgAccessTokenHint = "Meta Permanent Token অথবা Gateway Token"
+    override val waBgApiVersionLabel = "Graph API ভার্সন"
+    override val waBgGatewayUrlLabel = "কাস্টম WhatsApp গেটওয়ে HTTPS URL"
+    override val waBgGatewayUrlHint = "https://your-gateway.example.com/send-whatsapp"
+    override val waBgAuthHeaderLabel = "অথেনটিকেশন হেডার নাম"
+    override val waBgSaveConfigBtn = "ব্যাকগ্রাউন্ড WhatsApp সংরক্ষণ করুন"
+    override val waBgStatusReady = "ব্যাকগ্রাউন্ড রেডি"
+    override val waBgStatusNeedsSetup = "তথ্য দিন"
+    override val waBgStatusOff = "বন্ধ"
+    override val waBgTestSectionTitle = "লাইভ ব্যাকগ্রাউন্ড টেস্ট ও ডেলিভারি স্ট্যাটাস"
+    override val waBgTestPhoneLabel = "প্রাপকের WhatsApp নম্বর"
+    override val waBgTestMessageLabel = "টেস্ট মেসেজ"
+    override val waBgTestSendBtn = "ব্যাকগ্রাউন্ডে টেস্ট পাঠান"
+    override val waBgTestSending = "ব্যাকগ্রাউন্ডে পাঠানো হচ্ছে..."
+    override val waBgStatusAccepted = "সফলভাবে গেছে"
+    override val waBgStatusFailed = "ব্যর্থ হয়েছে"
+    override val waBgSetupGuideNote =
+      "Meta WhatsApp Business Cloud API (developers.facebook.com) অথবা আপনার নিজস্ব WhatsApp Bridge/Gateway HTTPS লিংক যুক্ত করলে ডিভাইসের WhatsApp অ্যাপ ছাড়াই সরাসরি প্রাপকের WhatsApp-এ ডেলিভারি হবে এবং প্রতিটি মেসেজের স্ট্যাটাস লগে দেখা যাবে।"
+    override val waBgBadgeShort = "ব্যাকগ্রাউন্ড WA চালু"
   }
 
   object English : AppStrings() {
@@ -1837,40 +2133,62 @@ sealed class AppStrings {
     override val cloudRestoreEmptyMsg = "No saved cloud backup found for this account yet"
     override val cloudSyncErrorFormat = "Cloud sync failed: %s"
     override val updateHiddenDefaultActiveLabel = "Built-in protected update server active"
-    override val aiAssistantTitle = "AI Smart SMS Assistant"
-    override val aiAssistantSubtitle =
-      "Analyze incoming SMS for OTPs & smart filter rules, or draft polished auto-messages instantly."
-    override val aiAssistantOpenBtn = "Open AI"
-    override val aiTabAnalyzeSms = "Analyze SMS"
-    override val aiTabWriteMessage = "Draft Message"
-    override val aiAnalyzeInputLabel = "SMS Text to Analyze"
-    override val aiAnalyzeInputHint = "e.g. bKash: Your OTP is 482910. Cash In Tk 1,500..."
-    override val aiAnalyzeBtn = "Analyze with AI"
-    override val aiWriterInputLabel = "What message or help do you need?"
-    override val aiWriterInputHint = "e.g. Write a polite payment reminder or meeting alert SMS..."
-    override val aiGenerateBtn = "Generate with AI"
-    override val aiThinkingLabel = "Generating response..."
-    override val aiCategoryLabel = "Category"
-    override val aiSummaryLabel = "Summary"
-    override val aiSuggestedFilterLabel = "Suggested Filter (Sender / Keyword)"
-    override val aiSecurityNoteLabel = "Security Note"
-    override val aiQuickPromptReminder = "Meeting Reminder"
-    override val aiQuickPromptGreeting = "Client Greeting"
-    override val aiQuickPromptOtpFilter = "OTP Rule Tips"
-    override val aiRecentSmsPickLabel = "Pick from recent SMS"
+    override val dashQuickSendCardTitle = "Quick Live Test Send"
+    override val dashQuickSendCardSubtitle =
+      "Send an instant test message via WhatsApp, SMS, or Web Link with one tap."
+    override val dashQuickSendOpenBtn = "Send Test"
+    override val drawerMenuContentDesc = "Open navigation menu"
+    override val drawerSectionMain = "Core Features"
+    override val drawerSectionTools = "Web Link & Tools"
+    override val drawerSectionApp = "App & System"
+    override val drawerItemDashboard = "Dashboard"
+    override val drawerItemIncomingSms = "Incoming SMS Inbox"
+    override val drawerItemForwardRules = "SMS Forward Rules"
+    override val drawerItemSchedules = "Scheduled Auto-Send"
+    override val drawerItemOtpRouter = "Multi-Profile OTP Router"
+    override val drawerItemContacts = "Contacts"
+    override val drawerItemGroups = "Contact Groups"
+    override val drawerItemLogs = "Delivery Logs"
+    override val drawerItemWebhooks = "Webhooks & OTP Pairing"
+    override val drawerItemQuickSend = "Quick Live Test Send"
+    override val drawerItemDemoTest = "Automation Demo Test"
+    override val drawerItemAppUpdate = "In-App Update"
+    override val drawerItemSettings = "Settings & Permissions"
+    override val drawerItemDeveloper = "Developer Info"
+    override val drawerAccountSignedInBadge = "Cloud Sync"
+    override val drawerSystemReadyFormat = "System Ready: %d/%d"
+    override val drawerQuickThemeLight = "Light Mode"
+    override val drawerQuickThemeDark = "Dark Mode"
+    override val inAppUpdateTitle = "In-App Update Center"
+    override val inAppUpdateNoUninstallBadge = "Update Without Uninstalling"
+    override val inAppUpdateNoUninstallNote =
+      "Update directly to the latest version without uninstalling the app — all your saved rules, contacts, and pairing settings stay intact."
+    override val inAppUpdatePlayAvailableTitle = "Direct In-App Update Ready"
+    override val inAppUpdatePlayAvailableDescFormat =
+      "New build (Build %d) is ready to download and apply right inside the app."
+    override val inAppUpdatePlayDownloadingFormat = "Downloading update... %d%%"
+    override val inAppUpdatePlayReadyTitle = "Update Ready to Apply"
+    override val inAppUpdatePlayReadyDesc =
+      "Tap below to restart and finish installing without uninstalling."
+    override val inAppUpdateStartPlayBtn = "Update Inside App"
+    override val inAppUpdateRestartInstallBtn = "Restart & Apply Update"
+    override val inAppUpdateInstallingLabel = "Installing update..."
+    override val inAppUpdateOpenCenterBtn = "Open Update Center"
+    override val inAppUpdateCancelledToast = "In-app update cancelled"
+    override val inAppUpdateFailedToast = "Could not start Play update flow; try the release link"
     override val authOrDemoDivider = "OR LOGIN WITH DEMO EMAIL"
     override val authDemoEmailLabel = "Demo Email Address"
     override val authDemoEmailHint = "e.g. demo@smssender.app"
     override val authDemoQuickFillBtn = "Default Demo Email"
     override val authDemoSignInBtn = "Login with Demo Email"
     override val authDemoHelperNote =
-      "Use all SMS automation, OTP router, demo test, and AI features right away without a real email."
+      "Use all SMS automation, OTP pairing, webhooks, and demo test features right away without a real email."
     override val authDemoInvalidEmailError =
       "Please enter a valid email format (e.g. demo@smssender.app)"
     override val demoModeTitle = "Demo Account Active"
     override val demoModeBadge = "Demo Mode"
     override val demoModeSubtitle =
-      "All automation and AI features are running locally. Connect your Google account anytime to enable Cloud Backup & Sync."
+      "All automation and webhook features are running locally. Connect your Google account anytime to enable Cloud Backup & Sync."
     override val demoUpgradeGoogleBtn = "Connect Google Cloud"
     override val webhookScreenTitle = "Webhook Settings"
     override val webhookScreenSubtitle =
@@ -1927,6 +2245,137 @@ sealed class AppStrings {
     override val webhookMethodPostBadge = "POST"
     override val webhookGlobalHeadersIncludedBadge = "Global headers on"
     override val webhookEndpointOnlyHeadersBadge = "Endpoint headers only"
+    override val webhookPairingSectionTitle = "Web Link OTP Pairing System"
+    override val webhookPairingSectionSubtitle =
+      "Enable pairing for sending OTP messages to web links and set your pairing number."
+    override val webhookPairingEnableTitle = "Enable OTP Pairing System"
+    override val webhookPairingEnableDesc =
+      "Automatically sends the pairing number in JSON payload and X-Pairing-Number header"
+    override val webhookPairingNumberLabel = "Pairing Number"
+    override val webhookPairingNumberHint = "e.g. 482910 or PAIR-101"
+    override val webhookPairingGenerateBtn = "Auto Generate"
+    override val webhookPairingSaveBtn = "Save Pairing"
+    override val webhookPairingActiveBadgeFormat = "Pairing: %s"
+    override val webhookPairingOffBadge = "Pairing Off"
+    override val webhookPairingInvalidError =
+      "Enter a valid pairing number (2–40 letters, digits, hyphens, e.g. 482910)"
+    override val webhookPairingSavedToastFormat = "Web Link pairing enabled (%s)"
+    override val webhookPairingDisabledToast = "Web Link pairing disabled"
+    override val webhookPairingHelperNote =
+      "You can use {{pairingNumber}} or {{pairingCode}} in any URL — it is also included in JSON body and X-Pairing-Number header."
+    override val webhookEndpointPairingTitle = "Enable OTP Pairing for this Web Link"
+    override val webhookEndpointPairingDesc =
+      "Use a dedicated pairing number for this endpoint (or leave blank to use global pairing)"
+    override val webhookEndpointPairingFallbackHintFormat = "Leave blank to use global pairing (%s)"
+    override val webhookOnlyOtpTitle = "Forward OTP Messages Only"
+    override val webhookOnlyOtpDesc =
+      "Only send messages containing a 4–8 digit OTP code to this web link"
+    override val webhookOnlyOtpBadge = "OTP Only"
+    override val authTabLogin = "Login"
+    override val authTabRegister = "Register"
+    override val authTabRecover = "Recovery"
+    override val authEmailLabel = "Email Address"
+    override val authEmailHint = "e.g. name@example.com"
+    override val authPasswordLabel = "Password"
+    override val authPasswordHint = "At least 6 characters"
+    override val authConfirmPasswordLabel = "Confirm Password"
+    override val authNewPasswordLabel = "New Password"
+    override val authFullNameLabel = "Full Name"
+    override val authFullNameHint = "Enter your full name"
+    override val authShowPasswordDesc = "Show password"
+    override val authHidePasswordDesc = "Hide password"
+    override val authLoginBtn = "Login with Email & Password"
+    override val authCreateAccountBtn = "Create Account"
+    override val authForgotPasswordBtn = "Forgot Password?"
+    override val authNoAccountPrompt = "Don't have an account?"
+    override val authRegisterNowBtn = "Register"
+    override val authHaveAccountPrompt = "Already have an account?"
+    override val authBackToLoginBtn = "Back to Login"
+    override val authSecurityQuestionLabel = "Password Recovery Question"
+    override val authSecurityQuestion0 = "What is your favorite city?"
+    override val authSecurityQuestion1 = "What was the name of your first school?"
+    override val authSecurityQuestion2 = "What is your favorite food?"
+    override val authSecurityQuestion3 = "Your secret recovery phrase or PIN"
+    override val authRecoveryAnswerLabel = "Recovery Answer / Secret Code"
+    override val authRecoveryAnswerHint = "Used to reset your password if you forget it"
+    override val authRecoveryHelperNote =
+      "Enter your registered email, verify your recovery answer, and choose a new password."
+    override val authFindAccountBtn = "Find Account"
+    override val authResetPasswordBtn = "Reset Password"
+    override val authChangeEmailBtn = "Change Email"
+    override val authOrOtherOptionsDivider = "OR CONTINUE WITH"
+    override val authDemoSectionToggle = "Quick Login with Demo Email"
+    override val authPasswordStrengthWeak = "Weak (min 6 chars)"
+    override val authPasswordStrengthFair = "Fair"
+    override val authPasswordStrengthGood = "Good"
+    override val authPasswordStrengthStrong = "Strong"
+    override val authErrInvalidEmail = "Please enter a valid email address."
+    override val authErrEmptyName = "Please enter your name."
+    override val authErrWeakPassword = "Password must be at least 6 characters."
+    override val authErrPasswordMismatch = "Passwords do not match."
+    override val authErrEmptyRecoveryAnswer = "Enter a recovery answer (at least 2 characters)."
+    override val authErrAccountExists = "An account with this email already exists. Please log in."
+    override val authErrAccountNotFound =
+      "No account found for this email. Tap Register to create one."
+    override val authErrWrongPasswordFormat = "Incorrect password. %d attempts remaining."
+    override val authErrWrongRecoveryFormat = "Incorrect recovery answer. %d attempts remaining."
+    override val authErrAccountLockedFormat =
+      "Too many failed attempts. Please try again in %d seconds."
+    override val authPasswordResetSuccessMsg =
+      "Password reset successfully! You can now log in with your new password."
+    override val authRegisterSuccessMsg = "Account created successfully!"
+    override val emailAccountBadge = "Email Account"
+    override val emailAccountTitle = "Email Account Active"
+    override val emailAccountSubtitle =
+      "Your password is securely hashed on this device and all automation features are active. Connect Google anytime for Cloud Backup & Sync."
+    override val selectOneOrMoreChannelsHint =
+      "Select one or multiple delivery mediums — all selected channels will send together"
+    override val selectedChannelsCountFormat = "%d selected"
+    override val validationSelectAtLeastOneChannel = "Please select at least 1 delivery medium."
+    override val multiChannelDispatchSummaryToastFormat =
+      "Sent via %d/%d channels — view detailed status in Delivery Logs"
+    override val waBgSavedToast = "Background WhatsApp settings saved"
+    override val waBgInvalidTestPhoneToast = "Enter a valid WhatsApp recipient number for testing"
+    override val waBgSendSuccessToast = "Sent directly to WhatsApp in background"
+    override val waBgSendFailedToastFormat = "Send failed: %s"
+    override val waBgActiveBannerTitle = "Background WhatsApp Direct Send Active"
+    override val waBgActiveBannerDesc =
+      "Messages go straight to the recipient's WhatsApp from the background without opening WhatsApp on this device. Full status appears in Logs."
+    override val waBgInactiveBannerTitle = "Enable Background WhatsApp Send"
+    override val waBgInactiveBannerDesc =
+      "Configure Meta Cloud API or a Custom Gateway in Settings to send WhatsApp messages silently without opening the WhatsApp app."
+    override val waBgConfigureBtn = "Configure"
+    override val waBgCardTitle = "Background WhatsApp Direct Send"
+    override val waBgCardSubtitle =
+      "Deliver WhatsApp forwards and scheduled messages directly from the app background without opening WhatsApp on this device, with live delivery status."
+    override val waBgEnableSwitchTitle = "Enable Background WhatsApp Send"
+    override val waBgEnableSwitchDesc =
+      "When ON, WhatsApp forwards and scheduled sends run silently via API without launching the WhatsApp app."
+    override val waBgProviderLabel = "Background Connection Provider"
+    override val waBgProviderMetaCloud = "Meta Cloud API"
+    override val waBgProviderCustomGateway = "Custom Gateway"
+    override val waBgPhoneNumberIdLabel = "WhatsApp Phone Number ID"
+    override val waBgPhoneNumberIdHint = "e.g. 109876543210987"
+    override val waBgAccessTokenLabel = "API Access Token / Secret"
+    override val waBgAccessTokenHint = "Meta Permanent Token or Gateway Token"
+    override val waBgApiVersionLabel = "Graph API Version"
+    override val waBgGatewayUrlLabel = "Custom WhatsApp Gateway HTTPS URL"
+    override val waBgGatewayUrlHint = "https://your-gateway.example.com/send-whatsapp"
+    override val waBgAuthHeaderLabel = "Authentication Header Name"
+    override val waBgSaveConfigBtn = "Save Background WhatsApp"
+    override val waBgStatusReady = "BG Ready"
+    override val waBgStatusNeedsSetup = "Needs Setup"
+    override val waBgStatusOff = "Off"
+    override val waBgTestSectionTitle = "Live Background Test & Delivery Status"
+    override val waBgTestPhoneLabel = "Recipient WhatsApp Number"
+    override val waBgTestMessageLabel = "Test Message"
+    override val waBgTestSendBtn = "Send Background Test"
+    override val waBgTestSending = "Sending in background..."
+    override val waBgStatusAccepted = "Delivered / Accepted"
+    override val waBgStatusFailed = "Failed"
+    override val waBgSetupGuideNote =
+      "Connect Meta WhatsApp Business Cloud API (developers.facebook.com) or your own WhatsApp Bridge/Gateway HTTPS URL to send directly to recipients in the background without opening WhatsApp, and track exact delivery status in Logs."
+    override val waBgBadgeShort = "BG WhatsApp ON"
   }
 
   companion object {

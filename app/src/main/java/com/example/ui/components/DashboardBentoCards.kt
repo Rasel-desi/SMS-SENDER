@@ -365,7 +365,7 @@ private fun GlassStatusPill(
 @Composable
 fun DualBentoFeatureRow(
   uiState: MainUiState,
-  onOpenAiAssistant: () -> Unit,
+  onOpenQuickTestSend: () -> Unit,
   onOpenDemoTest: () -> Unit,
 ) {
   val strings = uiState.strings
@@ -376,7 +376,7 @@ fun DualBentoFeatureRow(
     modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Max),
     horizontalArrangement = Arrangement.spacedBy(12.dp),
   ) {
-    // Bento Tile 1: Gemini AI Smart SMS Assistant
+    // Bento Tile 1: Quick Live Test Send
     Surface(
       shape = RoundedCornerShape(24.dp),
       color = MaterialTheme.colorScheme.surface,
@@ -384,93 +384,91 @@ fun DualBentoFeatureRow(
       border =
         BorderStroke(
           1.2.dp,
-          MaterialTheme.colorScheme.tertiary.copy(alpha = if (isDark) 0.48f else 0.30f),
+          MaterialTheme.colorScheme.secondary.copy(alpha = if (isDark) 0.48f else 0.30f),
         ),
       modifier =
         Modifier.weight(1f)
           .fillMaxHeight()
           .clip(RoundedCornerShape(24.dp))
-          .clickable(onClick = onOpenAiAssistant)
-          .testTag("dash_ai_assistant_card"),
+          .clickable(onClick = onOpenQuickTestSend)
+          .testTag("dash_quick_send_card"),
     ) {
       Column(
         modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(15.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = AppIcons.AutoAwesome,
-                  contentDescription = strings.aiAssistantTitle,
-                  tint = MaterialTheme.colorScheme.tertiary,
-                  modifier = Modifier.size(22.dp),
-                )
-              }
-              Surface(
-                shape = CircleShape,
-                color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.16f),
-              ) {
-                Text(
-                  text = "AI",
-                  style = MaterialTheme.typography.labelSmall,
-                  fontWeight = FontWeight.ExtraBold,
-                  color = MaterialTheme.colorScheme.tertiary,
-                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                )
-              }
-            }
-            Text(
-              text = strings.aiAssistantTitle,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = strings.aiAssistantSubtitle,
-              style = MaterialTheme.typography.bodySmall,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.tertiary,
-            modifier =
-              Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenAiAssistant)
-                .testTag("dash_open_ai_assistant_btn"),
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Box(
+              modifier =
+                Modifier.size(40.dp)
+                  .clip(RoundedCornerShape(13.dp))
+                  .background(MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = strings.dashQuickSendCardTitle,
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(21.dp),
+              )
+            }
+            Surface(
+              shape = CircleShape,
+              color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f),
+            ) {
               Text(
-                text = strings.aiAssistantOpenBtn,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onTertiary,
-                maxLines = 1,
+                text = "LIVE",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
               )
             }
           }
+          Text(
+            text = strings.dashQuickSendCardTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = strings.dashQuickSendCardSubtitle,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.secondary,
+          modifier =
+            Modifier.fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("dash_open_quick_send_btn"),
+        ) {
+          Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Text(
+              text = strings.dashQuickSendOpenBtn,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onSecondary,
+              maxLines = 1,
+            )
+          }
         }
       }
+    }
 
     // Bento Tile 2: Automation Demo Test
     Surface(
@@ -493,95 +491,93 @@ fun DualBentoFeatureRow(
         modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(15.dp),
         verticalArrangement = Arrangement.SpaceBetween,
       ) {
-          Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Box(
-                modifier =
-                  Modifier.size(40.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
-                contentAlignment = Alignment.Center,
-              ) {
-                Icon(
-                  imageVector = AppIcons.PlayCircle,
-                  contentDescription = strings.demoTestTitle,
-                  tint = MaterialTheme.colorScheme.primary,
-                  modifier = Modifier.size(22.dp),
-                )
-              }
-              if (lastReport != null) {
-                Surface(
-                  shape = CircleShape,
-                  color = StatusSuccess.copy(alpha = 0.18f),
-                ) {
-                  Text(
-                    text = "${lastReport.passedCount}/${lastReport.items.size}",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = StatusSuccess,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                  )
-                }
-              }
-            }
-            Text(
-              text = strings.demoTestTitle,
-              style = MaterialTheme.typography.titleSmall,
-              fontWeight = FontWeight.Bold,
-              color = MaterialTheme.colorScheme.onSurface,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text =
-                if (lastReport != null) {
-                  String.format(
-                    strings.demoTestResultSummaryFormat,
-                    lastReport.passedCount,
-                    lastReport.items.size,
-                  )
-                } else {
-                  strings.demoTestSubtitle
-                },
-              style = MaterialTheme.typography.bodySmall,
-              color =
-                if (lastReport != null) StatusSuccess
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 2,
-              overflow = TextOverflow.Ellipsis,
-            )
-          }
-
-          Spacer(modifier = Modifier.height(10.dp))
-
-          Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.primary,
-            modifier =
-              Modifier.fillMaxWidth()
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onOpenDemoTest)
-                .testTag("dash_open_demo_test_btn"),
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
           ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
-              Text(
-                text = strings.demoTestShortBtn,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onPrimary,
-                maxLines = 1,
+            Box(
+              modifier =
+                Modifier.size(40.dp)
+                  .clip(RoundedCornerShape(13.dp))
+                  .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)),
+              contentAlignment = Alignment.Center,
+            ) {
+              Icon(
+                imageVector = AppIcons.PlayCircle,
+                contentDescription = strings.demoTestTitle,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp),
               )
             }
+            if (lastReport != null) {
+              Surface(
+                shape = CircleShape,
+                color = StatusSuccess.copy(alpha = 0.18f),
+              ) {
+                Text(
+                  text = "${lastReport.passedCount}/${lastReport.items.size}",
+                  style = MaterialTheme.typography.labelSmall,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = StatusSuccess,
+                  modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                )
+              }
+            }
+          }
+          Text(
+            text = strings.demoTestTitle,
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text =
+              if (lastReport != null) {
+                String.format(
+                  strings.demoTestResultSummaryFormat,
+                  lastReport.passedCount,
+                  lastReport.items.size,
+                )
+              } else {
+                strings.demoTestSubtitle
+              },
+            style = MaterialTheme.typography.bodySmall,
+            color =
+              if (lastReport != null) StatusSuccess
+              else MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Surface(
+          shape = RoundedCornerShape(14.dp),
+          color = MaterialTheme.colorScheme.primary,
+          modifier =
+            Modifier.fillMaxWidth()
+              .heightIn(min = 48.dp)
+              .testTag("dash_open_demo_test_btn"),
+        ) {
+          Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 10.dp)) {
+            Text(
+              text = strings.demoTestShortBtn,
+              style = MaterialTheme.typography.labelLarge,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimary,
+              maxLines = 1,
+            )
           }
         }
       }
     }
   }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

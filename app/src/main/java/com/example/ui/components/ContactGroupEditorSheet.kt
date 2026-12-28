@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -202,14 +203,25 @@ fun ContactGroupEditorSheet(
                 recipient.messengerTarget.takeIf { it.isNotBlank() },
               ).firstOrNull().orEmpty()
 
+            val rowContentColor =
+              if (isMember) MaterialTheme.colorScheme.onPrimary
+              else MaterialTheme.colorScheme.onSurface
+            val rowSecondaryColor =
+              if (isMember) MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
+              else MaterialTheme.colorScheme.onSurfaceVariant
+
             Surface(
               shape = MaterialTheme.shapes.medium,
               color =
-                if (isMember) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                if (isMember) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surface,
               border =
-                if (isMember) BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-                else null,
+                BorderStroke(
+                  width = if (isMember) 1.5.dp else 1.dp,
+                  color =
+                    if (isMember) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.outlineVariant,
+                ),
               modifier =
                 Modifier.fillMaxWidth()
                   .clip(MaterialTheme.shapes.medium)
@@ -228,18 +240,26 @@ fun ContactGroupEditorSheet(
                 Checkbox(
                   checked = isMember,
                   onCheckedChange = null,
+                  colors =
+                    CheckboxDefaults.colors(
+                      checkedColor = MaterialTheme.colorScheme.onPrimary,
+                      checkmarkColor = MaterialTheme.colorScheme.primary,
+                      uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
                   modifier = Modifier.testTag("group_member_checkbox_${recipient.id}"),
                 )
                 Icon(
                   imageVector = Icons.Rounded.Person,
                   contentDescription = null,
-                  tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                  tint = rowSecondaryColor,
                   modifier = Modifier.size(18.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                   Text(
                     text = recipient.displayName,
                     style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (isMember) FontWeight.Bold else FontWeight.Medium,
+                    color = rowContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
@@ -247,7 +267,7 @@ fun ContactGroupEditorSheet(
                     Text(
                       text = subline,
                       style = MaterialTheme.typography.bodySmall,
-                      color = MaterialTheme.colorScheme.onSurfaceVariant,
+                      color = rowSecondaryColor,
                       maxLines = 1,
                       overflow = TextOverflow.Ellipsis,
                     )
@@ -256,7 +276,8 @@ fun ContactGroupEditorSheet(
                 Text(
                   text = strings.forwardChannelLabel(recipient.preferredPlatform),
                   style = MaterialTheme.typography.labelSmall,
-                  color = MaterialTheme.colorScheme.primary,
+                  fontWeight = FontWeight.SemiBold,
+                  color = if (isMember) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary,
                 )
               }
             }

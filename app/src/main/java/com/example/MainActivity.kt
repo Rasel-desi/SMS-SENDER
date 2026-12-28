@@ -1,10 +1,12 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,13 +39,16 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
@@ -54,6 +59,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +96,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.automation.InAppUpdateController
 import com.example.automation.MessageAlarmScheduler
 import com.example.automation.NotificationHelper
 import com.example.automation.WhatsAppLauncher
@@ -97,6 +105,7 @@ import com.example.data.AppThemeMode
 import com.example.data.ContactGroupEntity
 import com.example.data.ExtensionProfileEntity
 import com.example.data.ForwardChannel
+import com.example.data.LocalAccountSession
 import com.example.data.RecipientEntity
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SimSlotFilter
@@ -107,24 +116,23 @@ import com.example.firebase.CloudSyncViewModel
 import com.example.firebase.FirestoreCloudRepository
 import com.example.firebase.GoogleAuthHelper
 import com.example.firebase.GoogleSignInResult
-import com.example.firebase.SmartSmsAiViewModel
 import com.example.firebase.authStateFlow
 import com.example.firebase.configureAppCheck
 import com.example.ui.MainUiState
 import com.example.ui.MainViewModel
 import com.example.ui.components.AccessibilityDisclosureDialog
+import com.example.ui.components.AppNavigationDrawerContent
 import com.example.ui.components.AutomationDemoTestSheet
 import com.example.ui.components.ContactGroupEditorSheet
 import com.example.ui.components.DeveloperQuickInfoDialog
 import com.example.ui.components.DeveloperSignatureBar
 import com.example.ui.components.ExtensionProfileSheet
 import com.example.ui.components.GroupSendSheet
+import com.example.ui.components.InAppUpdateCenterSheet
 import com.example.ui.components.QuickTestSendSheet
 import com.example.ui.components.RecipientEditorSheet
 import com.example.ui.components.ScheduleEditorSheet
-import com.example.ui.components.SmartSmsAiSheet
 import com.example.ui.components.SmsForwardRuleSheet
-import com.example.ui.components.WebhookConfigSheet
 import com.example.ui.components.WebhookEndpointEditorSheet
 import com.example.ui.screens.AccountsScreen
 import com.example.ui.screens.AuthScreen
@@ -134,6 +142,7 @@ import com.example.ui.screens.LogsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.WebhookSettingsScreen
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.BartaAutoTheme
 import com.example.ui.theme.TopBarDarkSurface
 import com.example.ui.theme.TopBarLightBorder
@@ -188,7 +197,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
         when (val result = GoogleAuthHelper.signInWithGoogleInteractive(context)) {
           is GoogleSignInResult.Success -> {
             authErrorMessage = null
-            viewModel.signOutDemoSession()
+            viewModel.signOutLocalAndDemoSessions()
           }
           is GoogleSignInResult.Cancelled -> {
             authErrorMessage = uiState.strings.authCancelledMsg
@@ -212,15 +221,19 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
   }
 
   LaunchedEffect(currentUser?.uid) {
-    if (currentUser != null && uiState.demoSessionEmail.isNotBlank()) {
-      viewModel.signOutDemoSession()
+    if (
+      currentUser != null &&
+        (uiState.demoSessionEmail.isNotBlank() || uiState.localAccountSession.isSignedIn)
+    ) {
+      viewModel.signOutLocalAndDemoSessions()
     }
   }
 
   BartaAutoTheme(darkTheme = uiState.themeMode == AppThemeMode.DARK) {
     val signedInUser = currentUser
+    val activeLocalSession = uiState.localAccountSession
     val activeDemoEmail = uiState.demoSessionEmail
-    if (signedInUser == null && activeDemoEmail.isBlank()) {
+    if (signedInUser == null && !activeLocalSession.isSignedIn && activeDemoEmail.isBlank()) {
       AuthScreen(
         strings = uiState.strings,
         language = uiState.language,
@@ -230,6 +243,36 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
         errorMessage = authErrorMessage,
         onSelectLanguage = viewModel::setLanguage,
         onToggleThemeMode = viewModel::toggleThemeMode,
+        onEmailPasswordLogin = { email, password ->
+          authErrorMessage = null
+          viewModel.loginWithEmailAccount(email, password)
+        },
+        onRegisterEmailAccount = { name, email, pass, confirmPass, qIdx, answer ->
+          authErrorMessage = null
+          val res =
+            viewModel.registerEmailAccount(
+              displayName = name,
+              email = email,
+              password = pass,
+              confirmPassword = confirmPass,
+              recoveryQuestionIndex = qIdx,
+              recoveryAnswer = answer,
+            )
+          if (res is com.example.data.AccountAuthResult.Success) {
+            Toast.makeText(context, uiState.strings.authRegisterSuccessMsg, Toast.LENGTH_SHORT).show()
+          }
+          res
+        },
+        onLookupRecoveryQuestion = viewModel::lookupRecoveryQuestion,
+        onResetEmailPassword = { email, answer, newPass, confirmNewPass ->
+          authErrorMessage = null
+          viewModel.resetEmailAccountPassword(
+            email = email,
+            recoveryAnswer = answer,
+            newPassword = newPass,
+            confirmNewPassword = confirmNewPass,
+          )
+        },
         onGoogleSignInClick = ::launchGoogleSignIn,
         onDemoEmailSignIn = { demoEmail ->
           authErrorMessage = null
@@ -246,11 +289,16 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
         )
       }
     } else {
-      val sessionKey = signedInUser?.uid ?: "demo_$activeDemoEmail"
+      val sessionKey =
+        signedInUser?.uid
+          ?: if (activeLocalSession.isSignedIn) "email_${activeLocalSession.email}"
+          else "demo_$activeDemoEmail"
       key(sessionKey) {
         AuthenticatedBartaAutoApp(
           currentUser = signedInUser,
-          demoSessionEmail = if (signedInUser == null) activeDemoEmail else "",
+          localAccountSession = if (signedInUser == null) activeLocalSession else LocalAccountSession(),
+          demoSessionEmail =
+            if (signedInUser == null && !activeLocalSession.isSignedIn) activeDemoEmail else "",
           viewModel = viewModel,
           uiState = uiState,
           onConnectGoogleAccount = ::launchGoogleSignIn,
@@ -259,7 +307,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
               if (signedInUser != null) {
                 GoogleAuthHelper.signOutSafely(context)
               }
-              viewModel.signOutDemoSession()
+              viewModel.signOutLocalAndDemoSessions()
             }
           },
         )
@@ -272,6 +320,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
 @Composable
 private fun AuthenticatedBartaAutoApp(
   currentUser: FirebaseUser?,
+  localAccountSession: LocalAccountSession,
   demoSessionEmail: String,
   viewModel: MainViewModel,
   uiState: MainUiState,
@@ -333,19 +382,30 @@ private fun AuthenticatedBartaAutoApp(
   var showAccessibilityDisclosure by remember { mutableStateOf(false) }
   var showRestrictedPermissionDialog by remember { mutableStateOf(false) }
   var showQuickTestSendSheet by remember { mutableStateOf(false) }
-  var showWebhookConfigSheet by remember { mutableStateOf(false) }
   var showWebhookEndpointSheet by remember { mutableStateOf(false) }
   var editingWebhookEndpoint by remember { mutableStateOf<WebhookEndpointEntity?>(null) }
   var showExtensionProfileSheet by remember { mutableStateOf(false) }
   var editingExtensionProfile by remember { mutableStateOf<ExtensionProfileEntity?>(null) }
-  val smartSmsAiViewModel: SmartSmsAiViewModel =
-    viewModel(key = "ai_${currentUser?.uid ?: demoSessionEmail}")
-  val aiAnalysisState by smartSmsAiViewModel.analysisState.collectAsStateWithLifecycle()
-  val aiWriterState by smartSmsAiViewModel.writerState.collectAsStateWithLifecycle()
   var showDemoTestSheet by remember { mutableStateOf(false) }
-  var showAiAssistantSheet by remember { mutableStateOf(false) }
+  var showInAppUpdateSheet by remember { mutableStateOf(false) }
   var showDeveloperQuickDialog by remember { mutableStateOf(false) }
+
+  val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+  val drawerScope = rememberCoroutineScope()
+  val inAppUpdateController = remember(context) { InAppUpdateController(context) }
+  val playUpdateState by inAppUpdateController.state.collectAsStateWithLifecycle()
   val activity = context as? ComponentActivity
+
+  val playUpdateLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+      if (result.resultCode != Activity.RESULT_OK) {
+        Toast.makeText(context, strings.inAppUpdateCancelledToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+
+  BackHandler(enabled = drawerState.isOpen) {
+    drawerScope.launch { drawerState.close() }
+  }
 
   val notificationLauncher =
     rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -424,21 +484,125 @@ private fun AuthenticatedBartaAutoApp(
     }
   }
 
-  LaunchedEffect(Unit) {
-    viewModel.refreshSystemReadiness()
+  fun checkAllUpdates(manual: Boolean = true) {
+    inAppUpdateController.checkPlayUpdate()
+    viewModel.checkForAppUpdate(manual = manual)
   }
 
-  DisposableEffect(lifecycleOwner) {
+  fun startPlayInAppUpdate() {
+    val started = inAppUpdateController.startInAppUpdate(playUpdateLauncher)
+    if (!started) {
+      Toast.makeText(context, strings.inAppUpdateFailedToast, Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  fun completePlayInAppUpdate() {
+    inAppUpdateController.completeFlexibleUpdate()
+  }
+
+  fun closeDrawerAnd(action: () -> Unit) {
+    drawerScope.launch { drawerState.close() }
+    action()
+  }
+
+  LaunchedEffect(Unit) {
+    viewModel.refreshSystemReadiness()
+    inAppUpdateController.checkPlayUpdate()
+  }
+
+  DisposableEffect(lifecycleOwner, inAppUpdateController) {
     val observer = LifecycleEventObserver { _, event ->
       if (event == Lifecycle.Event.ON_RESUME) {
         viewModel.refreshSystemReadiness()
+        inAppUpdateController.resumeIfInProgress(playUpdateLauncher)
       }
     }
     lifecycleOwner.lifecycle.addObserver(observer)
-    onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    onDispose {
+      lifecycleOwner.lifecycle.removeObserver(observer)
+      inAppUpdateController.dispose()
+    }
   }
 
-  BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+  ModalNavigationDrawer(
+    drawerState = drawerState,
+    gesturesEnabled = currentRoute != ROUTE_WEBHOOK_SETTINGS,
+    drawerContent = {
+      AppNavigationDrawerContent(
+        uiState = uiState,
+        currentRoute = currentRoute,
+        automationMode = automationMode,
+        smsSubTab = smsSubTab,
+        contactsSubTab = contactsSubTab,
+        accountEmail =
+          currentUser?.email
+            ?: localAccountSession.email.ifBlank { demoSessionEmail },
+        isEmailAccount = currentUser == null && localAccountSession.isSignedIn,
+        isDemoAccount =
+          currentUser == null && !localAccountSession.isSignedIn && demoSessionEmail.isNotBlank(),
+        playUpdateState = playUpdateState,
+        onSelectDashboard = { closeDrawerAnd { navigateToTab(ROUTE_HOME) } },
+        onSelectIncomingSms = {
+          closeDrawerAnd {
+            automationMode = 0
+            smsSubTab = 0
+            navigateToTab(ROUTE_AUTOMATE)
+          }
+        },
+        onSelectForwardRules = {
+          closeDrawerAnd {
+            automationMode = 0
+            smsSubTab = 1
+            navigateToTab(ROUTE_AUTOMATE)
+          }
+        },
+        onSelectSchedules = {
+          closeDrawerAnd {
+            automationMode = 1
+            navigateToTab(ROUTE_AUTOMATE)
+          }
+        },
+        onSelectOtpRouter = {
+          closeDrawerAnd {
+            automationMode = 2
+            navigateToTab(ROUTE_AUTOMATE)
+          }
+        },
+        onSelectContacts = {
+          closeDrawerAnd {
+            contactsSubTab = 0
+            navigateToTab(ROUTE_CONTACTS)
+          }
+        },
+        onSelectGroups = {
+          closeDrawerAnd {
+            contactsSubTab = 1
+            navigateToTab(ROUTE_CONTACTS)
+          }
+        },
+        onSelectLogs = { closeDrawerAnd { navigateToTab(ROUTE_LOGS) } },
+        onSelectWebhookSettings = { closeDrawerAnd { openWebhookSettings() } },
+        onOpenQuickTestSend = { closeDrawerAnd { showQuickTestSendSheet = true } },
+        onOpenDemoTest = { closeDrawerAnd { showDemoTestSheet = true } },
+        onOpenAppUpdateCenter = {
+          closeDrawerAnd {
+            showInAppUpdateSheet = true
+            checkAllUpdates(manual = false)
+          }
+        },
+        onSelectSettings = { closeDrawerAnd { navigateToTab(ROUTE_SETTINGS) } },
+        onOpenDeveloperInfo = { closeDrawerAnd { showDeveloperQuickDialog = true } },
+        onToggleTheme = { viewModel.toggleThemeMode() },
+        onToggleLanguage = {
+          val nextLang =
+            if (uiState.language == AppLanguage.BENGALI) AppLanguage.ENGLISH
+            else AppLanguage.BENGALI
+          viewModel.setLanguage(nextLang)
+        },
+      )
+    },
+  ) {
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       val useNavigationRail = maxWidth >= 600.dp
 
       Scaffold(
@@ -474,14 +638,14 @@ private fun AuthenticatedBartaAutoApp(
                         tint = if (isDark) MaterialTheme.colorScheme.primary else TopBarLightInk,
                       )
                     }
-                  } else if (currentRoute != ROUTE_HOME) {
+                  } else {
                     IconButton(
-                      onClick = { navigateToTab(ROUTE_HOME) },
-                      modifier = Modifier.testTag("top_home_button"),
+                      onClick = { drawerScope.launch { drawerState.open() } },
+                      modifier = Modifier.testTag("top_menu_button"),
                     ) {
                       Icon(
-                        imageVector = Icons.Rounded.Home,
-                        contentDescription = strings.tabHome,
+                        imageVector = Icons.Rounded.Menu,
+                        contentDescription = strings.drawerMenuContentDesc,
                         tint = if (isDark) MaterialTheme.colorScheme.primary else TopBarLightInk,
                       )
                     }
@@ -585,6 +749,7 @@ private fun AuthenticatedBartaAutoApp(
             )
             if (!useNavigationRail) {
               NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+                val navBarColors = AppSelectionStyles.navigationBarItemColors()
                 NavigationBarItem(
                   selected = currentRoute == ROUTE_HOME,
                   onClick = { navigateToTab(ROUTE_HOME) },
@@ -595,7 +760,15 @@ private fun AuthenticatedBartaAutoApp(
                       contentDescription = strings.tabHome,
                     )
                   },
-                  label = { Text(strings.tabHome, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  label = {
+                    Text(
+                      text = strings.tabHome,
+                      fontWeight = if (currentRoute == ROUTE_HOME) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  },
+                  colors = navBarColors,
                   modifier = Modifier.testTag("nav_home"),
                 )
                 NavigationBarItem(
@@ -608,8 +781,14 @@ private fun AuthenticatedBartaAutoApp(
                     )
                   },
                   label = {
-                    Text(strings.tabAutomate, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                      text = strings.tabAutomate,
+                      fontWeight = if (currentRoute == ROUTE_AUTOMATE) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   },
+                  colors = navBarColors,
                   modifier = Modifier.testTag("nav_automate"),
                 )
                 NavigationBarItem(
@@ -621,7 +800,15 @@ private fun AuthenticatedBartaAutoApp(
                       contentDescription = strings.tabLogs,
                     )
                   },
-                  label = { Text(strings.tabLogs, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  label = {
+                    Text(
+                      text = strings.tabLogs,
+                      fontWeight = if (currentRoute == ROUTE_LOGS) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  },
+                  colors = navBarColors,
                   modifier = Modifier.testTag("nav_logs"),
                 )
                 NavigationBarItem(
@@ -635,30 +822,37 @@ private fun AuthenticatedBartaAutoApp(
                     )
                   },
                   label = {
-                    Text(strings.tabContacts, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                      text = strings.tabContacts,
+                      fontWeight = if (currentRoute == ROUTE_CONTACTS) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   },
+                  colors = navBarColors,
                   modifier = Modifier.testTag("nav_contacts"),
                 )
+                val isSettingsTab =
+                  currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_WEBHOOK_SETTINGS
                 NavigationBarItem(
-                  selected =
-                    currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_WEBHOOK_SETTINGS,
+                  selected = isSettingsTab,
                   onClick = { navigateToTab(ROUTE_SETTINGS) },
                   icon = {
                     Icon(
                       imageVector =
-                        if (
-                          currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_WEBHOOK_SETTINGS
-                        ) {
-                          Icons.Rounded.Settings
-                        } else {
-                          Icons.Outlined.Settings
-                        },
+                        if (isSettingsTab) Icons.Rounded.Settings else Icons.Outlined.Settings,
                       contentDescription = strings.tabSettings,
                     )
                   },
                   label = {
-                    Text(strings.tabSettings, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(
+                      text = strings.tabSettings,
+                      fontWeight = if (isSettingsTab) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
                   },
+                  colors = navBarColors,
                   modifier = Modifier.testTag("nav_settings"),
                 )
               }
@@ -767,40 +961,72 @@ private fun AuthenticatedBartaAutoApp(
       Row(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
         if (useNavigationRail) {
           NavigationRail(modifier = Modifier.fillMaxHeight()) {
+            val navRailColors = AppSelectionStyles.navigationRailItemColors()
             NavigationRailItem(
               selected = currentRoute == ROUTE_HOME,
               onClick = { navigateToTab(ROUTE_HOME) },
               icon = { Icon(Icons.Rounded.Home, contentDescription = strings.tabHome) },
-              label = { Text(strings.tabHome) },
+              label = {
+                Text(
+                  text = strings.tabHome,
+                  fontWeight = if (currentRoute == ROUTE_HOME) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = navRailColors,
               modifier = Modifier.testTag("rail_home"),
             )
             NavigationRailItem(
               selected = currentRoute == ROUTE_AUTOMATE,
               onClick = { navigateToTab(ROUTE_AUTOMATE) },
               icon = { Icon(AppIcons.ScheduleSend, contentDescription = strings.tabAutomate) },
-              label = { Text(strings.tabAutomate) },
+              label = {
+                Text(
+                  text = strings.tabAutomate,
+                  fontWeight = if (currentRoute == ROUTE_AUTOMATE) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = navRailColors,
               modifier = Modifier.testTag("rail_automate"),
             )
             NavigationRailItem(
               selected = currentRoute == ROUTE_LOGS,
               onClick = { navigateToTab(ROUTE_LOGS) },
               icon = { Icon(AppIcons.History, contentDescription = strings.tabLogs) },
-              label = { Text(strings.tabLogs) },
+              label = {
+                Text(
+                  text = strings.tabLogs,
+                  fontWeight = if (currentRoute == ROUTE_LOGS) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = navRailColors,
               modifier = Modifier.testTag("rail_logs"),
             )
             NavigationRailItem(
               selected = currentRoute == ROUTE_CONTACTS,
               onClick = { navigateToTab(ROUTE_CONTACTS) },
               icon = { Icon(AppIcons.Group, contentDescription = strings.tabContacts) },
-              label = { Text(strings.tabContacts) },
+              label = {
+                Text(
+                  text = strings.tabContacts,
+                  fontWeight = if (currentRoute == ROUTE_CONTACTS) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = navRailColors,
               modifier = Modifier.testTag("rail_contacts"),
             )
+            val isSettingsRail =
+              currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_WEBHOOK_SETTINGS
             NavigationRailItem(
-              selected =
-                currentRoute == ROUTE_SETTINGS || currentRoute == ROUTE_WEBHOOK_SETTINGS,
+              selected = isSettingsRail,
               onClick = { navigateToTab(ROUTE_SETTINGS) },
               icon = { Icon(Icons.Rounded.Settings, contentDescription = strings.tabSettings) },
-              label = { Text(strings.tabSettings) },
+              label = {
+                Text(
+                  text = strings.tabSettings,
+                  fontWeight = if (isSettingsRail) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = navRailColors,
               modifier = Modifier.testTag("rail_settings"),
             )
           }
@@ -857,9 +1083,12 @@ private fun AuthenticatedBartaAutoApp(
                 },
                 onSendScheduleNow = viewModel::sendNow,
                 onForwardSmsNow = viewModel::forwardIncomingSmsManually,
-                onOpenAppUpdateLink = viewModel::openAppUpdateLink,
+                playUpdateState = playUpdateState,
+                onStartPlayUpdate = ::startPlayInAppUpdate,
+                onCompletePlayUpdate = ::completePlayInAppUpdate,
+                onOpenUpdateCenter = { showInAppUpdateSheet = true },
+                onOpenQuickTestSend = { showQuickTestSendSheet = true },
                 onOpenDemoTest = { showDemoTestSheet = true },
-                onOpenAiAssistant = { showAiAssistantSheet = true },
               )
             }
 
@@ -994,14 +1223,21 @@ private fun AuthenticatedBartaAutoApp(
                 onToggleMonitorWhatsApp = viewModel::setMonitorWhatsApp,
                 onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
                 onOpenWebhookConfig = { openWebhookSettings() },
+                onSaveWhatsAppBackgroundConfig = viewModel::saveWhatsAppBackgroundConfig,
+                onTestWhatsAppBackground = viewModel::testWhatsAppBackgroundSend,
+                onDismissWhatsAppBgTest = viewModel::clearWhatsAppBgTestState,
                 onSelectCountryCode = viewModel::setDefaultCountryCode,
                 onSelectLanguage = viewModel::setLanguage,
-                onCheckForAppUpdate = { viewModel.checkForAppUpdate(manual = true) },
+                playUpdateState = playUpdateState,
+                onCheckForAppUpdate = { checkAllUpdates(manual = true) },
+                onStartPlayUpdate = ::startPlayInAppUpdate,
+                onCompletePlayUpdate = ::completePlayInAppUpdate,
                 onSaveUpdateCheckUrl = viewModel::saveUpdateCheckUrl,
                 onToggleAutoCheckUpdates = viewModel::setAutoCheckUpdates,
                 onOpenAppUpdateLink = viewModel::openAppUpdateLink,
                 onSaveDeveloperInfo = viewModel::saveDeveloperInfo,
                 cloudSyncState = cloudSyncState,
+                localAccountSession = localAccountSession,
                 demoSessionEmail = demoSessionEmail,
                 onConnectGoogleAccount = onConnectGoogleAccount,
                 onBackupToCloud = {
@@ -1050,6 +1286,7 @@ private fun AuthenticatedBartaAutoApp(
                 onDeleteEndpoint = viewModel::deleteWebhookEndpoint,
                 onTestEndpoint = viewModel::testWebhookEndpoint,
                 onDismissTestResult = viewModel::clearWebhookTestState,
+                onSavePairingConfig = viewModel::saveWebhookPairingConfig,
                 onSaveGlobalConfig = viewModel::saveWebhookRequestConfig,
                 onToggleWebhookAutoRetry = viewModel::setWebhookAutoRetry,
                 onRetryPendingWebhooksNow = viewModel::retryPendingWebhooksNow,
@@ -1061,6 +1298,7 @@ private fun AuthenticatedBartaAutoApp(
       }
     }
   }
+  }
 
   if (showScheduleSheet) {
     ScheduleEditorSheet(
@@ -1070,6 +1308,8 @@ private fun AuthenticatedBartaAutoApp(
       preselectedRecipient = preselectedRecipient,
       editingSchedule = editingSchedule,
       readiness = uiState.readiness,
+      whatsAppBgConfig = uiState.whatsAppBackgroundConfig,
+      onOpenWhatsAppBgSettings = { navigateToTab(ROUTE_SETTINGS) },
       onRequestSimPermission = {
         phoneStatePermissionLauncher.launch(Manifest.permission.READ_PHONE_STATE)
       },
@@ -1083,7 +1323,7 @@ private fun AuthenticatedBartaAutoApp(
           rawPhone,
           countryCode,
           appType,
-          channel,
+          channels,
           targetEmail,
           targetWebhookUrl,
           simSlotFilter,
@@ -1094,33 +1334,44 @@ private fun AuthenticatedBartaAutoApp(
         ->
         val selectedRecipient =
           recipientId?.let { id -> uiState.recipients.firstOrNull { it.id == id } }
+        val hasWa =
+          ForwardChannel.WHATSAPP in channels || ForwardChannel.WHATSAPP_BUSINESS in channels
+        val hasSms = ForwardChannel.SMS in channels
+        val hasImo = ForwardChannel.IMO in channels
+        val hasTelegram = ForwardChannel.TELEGRAM in channels
+        val hasMessenger = ForwardChannel.MESSENGER in channels
+        val hasViber = ForwardChannel.VIBER in channels
+        val hasEmail = ForwardChannel.EMAIL in channels
+        val hasWebhook = ForwardChannel.WEBHOOK in channels
         val resolvedAppType =
-          if (channel == ForwardChannel.WHATSAPP_BUSINESS) WhatsAppType.WHATSAPP_BUSINESS
+          if (ForwardChannel.WHATSAPP_BUSINESS in channels) WhatsAppType.WHATSAPP_BUSINESS
           else appType
         val isTelegramHandleInput =
-          channel == ForwardChannel.TELEGRAM && rawPhone.trim().startsWith("@")
+          hasTelegram && rawPhone.trim().startsWith("@")
         val resolvedTelegramHandle =
           if (isTelegramHandleInput) rawPhone.trim()
           else selectedRecipient?.telegramHandle.orEmpty()
         val resolvedTelegramPhone =
           when {
-            channel != ForwardChannel.TELEGRAM -> ""
+            !hasTelegram -> ""
             isTelegramHandleInput -> ""
             else -> rawPhone.ifBlank { selectedRecipient?.phoneDigits.orEmpty() }
           }
         val resolvedMessengerTarget =
-          if (channel == ForwardChannel.MESSENGER) {
+          if (hasMessenger) {
             rawPhone.trim().ifBlank { selectedRecipient?.messengerTarget.orEmpty() }
           } else {
             ""
           }
+        val onlyNonPhoneChannels =
+          channels.all {
+            it == ForwardChannel.EMAIL ||
+              it == ForwardChannel.WEBHOOK ||
+              (it == ForwardChannel.TELEGRAM && isTelegramHandleInput) ||
+              (it == ForwardChannel.MESSENGER && rawPhone.any { ch -> ch.isLetter() })
+          }
         val primaryPhoneForRule =
-          if (
-            isTelegramHandleInput ||
-              channel == ForwardChannel.EMAIL ||
-              channel == ForwardChannel.MESSENGER ||
-              channel == ForwardChannel.WEBHOOK
-          ) {
+          if (onlyNonPhoneChannels) {
             selectedRecipient?.phoneDigits.orEmpty()
           } else {
             rawPhone
@@ -1142,31 +1393,23 @@ private fun AuthenticatedBartaAutoApp(
           rawPhone = primaryPhoneForRule,
           countryCode = countryCode,
           appType = resolvedAppType,
-          forwardToWhatsApp =
-            channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS,
-          forwardViaSms = channel == ForwardChannel.SMS,
-          forwardViaImo = channel == ForwardChannel.IMO,
-          forwardViaTelegram = channel == ForwardChannel.TELEGRAM,
-          forwardViaMessenger = channel == ForwardChannel.MESSENGER,
-          forwardViaViber = channel == ForwardChannel.VIBER,
-          forwardViaEmail = channel == ForwardChannel.EMAIL,
-          forwardViaWebhook = channel == ForwardChannel.WEBHOOK,
-          whatsAppPhone =
-            if (
-              channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS
-            ) {
-              rawPhone
-            } else {
-              ""
-            },
-          smsPhone = if (channel == ForwardChannel.SMS) rawPhone else "",
-          imoPhone = if (channel == ForwardChannel.IMO) rawPhone else "",
+          forwardToWhatsApp = hasWa,
+          forwardViaSms = hasSms,
+          forwardViaImo = hasImo,
+          forwardViaTelegram = hasTelegram,
+          forwardViaMessenger = hasMessenger,
+          forwardViaViber = hasViber,
+          forwardViaEmail = hasEmail,
+          forwardViaWebhook = hasWebhook,
+          whatsAppPhone = if (hasWa) rawPhone else "",
+          smsPhone = if (hasSms) rawPhone else "",
+          imoPhone = if (hasImo) rawPhone else "",
           telegramPhone = resolvedTelegramPhone,
           messengerTarget = resolvedMessengerTarget,
-          viberPhone = if (channel == ForwardChannel.VIBER) rawPhone else "",
-          targetEmail = if (channel == ForwardChannel.EMAIL) targetEmail else "",
+          viberPhone = if (hasViber) rawPhone else "",
+          targetEmail = if (hasEmail) targetEmail else "",
           telegramHandle = resolvedTelegramHandle,
-          targetWebhookUrl = if (channel == ForwardChannel.WEBHOOK) targetWebhookUrl else "",
+          targetWebhookUrl = if (hasWebhook) targetWebhookUrl else "",
           senderFilter = senderFilter,
           keywordFilter = keywordFilter,
           simSlotFilter = simSlotFilter,
@@ -1210,7 +1453,7 @@ private fun AuthenticatedBartaAutoApp(
           rawPhone,
           countryCode,
           appType,
-          channel,
+          channels,
           targetEmail,
           targetWebhookUrl,
           messageText,
@@ -1225,7 +1468,8 @@ private fun AuthenticatedBartaAutoApp(
           rawPhone = rawPhone,
           countryCode = countryCode,
           appType = appType,
-          channel = channel,
+          channel = channels.firstOrNull() ?: ForwardChannel.WHATSAPP,
+          channels = channels,
           targetEmail = targetEmail,
           targetWebhookUrl = targetWebhookUrl,
           messageText = messageText,
@@ -1291,6 +1535,9 @@ private fun AuthenticatedBartaAutoApp(
           targetEmail,
           telegramHandle,
           targetWebhookUrl,
+          webhookPairingEnabled,
+          webhookPairingNumber,
+          webhookOnlyOtp,
           senderFilter,
           keywordFilter,
           simSlotFilter,
@@ -1326,6 +1573,9 @@ private fun AuthenticatedBartaAutoApp(
           targetEmail = targetEmail,
           telegramHandle = telegramHandle,
           targetWebhookUrl = targetWebhookUrl,
+          webhookPairingEnabled = webhookPairingEnabled,
+          webhookPairingNumber = webhookPairingNumber,
+          webhookOnlyOtp = webhookOnlyOtp,
           senderFilter = senderFilter,
           keywordFilter = keywordFilter,
           simSlotFilter = simSlotFilter,
@@ -1506,22 +1756,11 @@ private fun AuthenticatedBartaAutoApp(
     )
   }
 
-  if (showWebhookConfigSheet) {
-    WebhookConfigSheet(
-      strings = strings,
-      initialConfig = uiState.webhookRequestConfig,
-      onDismiss = { showWebhookConfigSheet = false },
-      onSave = { config ->
-        viewModel.saveWebhookRequestConfig(config)
-        showWebhookConfigSheet = false
-      },
-    )
-  }
-
   if (showWebhookEndpointSheet) {
     WebhookEndpointEditorSheet(
       strings = strings,
       editingEndpoint = editingWebhookEndpoint,
+      globalPairingNumber = uiState.webhookRequestConfig.effectivePairingNumber,
       onDismiss = { showWebhookEndpointSheet = false },
       onSave = {
           existingId,
@@ -1533,6 +1772,9 @@ private fun AuthenticatedBartaAutoApp(
           customHeadersRaw,
           customJsonTemplate,
           useGlobalHeaders,
+          pairingEnabled,
+          pairingNumber,
+          onlyOtpMessages,
           isEnabled,
           existingForwardedCount,
           existingLastStatusCode,
@@ -1549,6 +1791,9 @@ private fun AuthenticatedBartaAutoApp(
           customHeadersRaw = customHeadersRaw,
           customJsonTemplate = customJsonTemplate,
           useGlobalHeaders = useGlobalHeaders,
+          pairingEnabled = pairingEnabled,
+          pairingNumber = pairingNumber,
+          onlyOtpMessages = onlyOtpMessages,
           isEnabled = isEnabled,
           existingForwardedCount = existingForwardedCount,
           existingLastStatusCode = existingLastStatusCode,
@@ -1647,26 +1892,21 @@ private fun AuthenticatedBartaAutoApp(
     )
   }
 
-  if (showAiAssistantSheet) {
-    SmartSmsAiSheet(
+  if (showInAppUpdateSheet) {
+    InAppUpdateCenterSheet(
       strings = strings,
-      language = uiState.language,
-      recentSms = uiState.incomingSmsList,
-      analysisState = aiAnalysisState,
-      writerState = aiWriterState,
-      onAnalyzeSms = { smsText ->
-        smartSmsAiViewModel.analyzeSms(
-          smsText = smsText,
-          isBengali = uiState.language == AppLanguage.BENGALI,
-        )
+      playUpdateState = playUpdateState,
+      manifestUpdateState = uiState.appUpdateState,
+      autoCheckUpdates = uiState.autoCheckUpdates,
+      onCheckAllUpdates = { checkAllUpdates(manual = true) },
+      onStartPlayUpdate = ::startPlayInAppUpdate,
+      onCompletePlayUpdate = ::completePlayInAppUpdate,
+      onOpenManifestUpdateLink = { info ->
+        showInAppUpdateSheet = false
+        viewModel.openAppUpdateLink(info)
       },
-      onGenerateDraft = { prompt ->
-        smartSmsAiViewModel.generateMessageDraft(
-          userPrompt = prompt,
-          isBengali = uiState.language == AppLanguage.BENGALI,
-        )
-      },
-      onDismiss = { showAiAssistantSheet = false },
+      onToggleAutoCheck = viewModel::setAutoCheckUpdates,
+      onDismiss = { showInAppUpdateSheet = false },
     )
   }
 
@@ -1733,7 +1973,8 @@ private fun LanguageTogglePill(
       if (selected) MaterialTheme.colorScheme.primary
       else androidx.compose.ui.graphics.Color.Transparent,
     modifier =
-      Modifier.heightIn(min = 36.dp)
+      Modifier.minimumInteractiveComponentSize()
+        .heightIn(min = 36.dp)
         .clip(CircleShape)
         .clickable(onClick = onClick)
         .testTag(testTag),

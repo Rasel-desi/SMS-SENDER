@@ -58,6 +58,7 @@ import com.example.data.DemoTestCheckItem
 import com.example.data.DemoTestReport
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -137,34 +138,58 @@ fun AutomationDemoTestSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        val isBkash = sampleSender == "bKash"
         FilterChip(
-          selected = sampleSender == "bKash",
+          selected = isBkash,
           onClick = {
             sampleSender = "bKash"
             sampleMessage = "Your bKash verification OTP code is 482910. Cash In Tk 500."
             sampleSimSlot = 1
           },
-          label = { Text(strings.demoTestPresetBkash) },
+          label = {
+            Text(
+              strings.demoTestPresetBkash,
+              fontWeight = if (isBkash) FontWeight.Bold else FontWeight.Medium,
+            )
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isBkash),
           modifier = Modifier.testTag("demo_preset_bkash"),
         )
+        val isIvac = sampleSender == "IVAC-BD"
         FilterChip(
-          selected = sampleSender == "IVAC-BD",
+          selected = isIvac,
           onClick = {
             sampleSender = "IVAC-BD"
             sampleMessage = "IVAC OTP for BGDC101 is 739204. Valid for 5 minutes."
             sampleSimSlot = 1
           },
-          label = { Text(strings.demoTestPresetExtension) },
+          label = {
+            Text(
+              strings.demoTestPresetExtension,
+              fontWeight = if (isIvac) FontWeight.Bold else FontWeight.Medium,
+            )
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isIvac),
           modifier = Modifier.testTag("demo_preset_extension"),
         )
+        val isGeneral = sampleSender == "+8801712345678"
         FilterChip(
-          selected = sampleSender == "+8801712345678",
+          selected = isGeneral,
           onClick = {
             sampleSender = "+8801712345678"
             sampleMessage = "Demo test message from SMS Sender automation check."
             sampleSimSlot = 2
           },
-          label = { Text(strings.demoTestPresetGeneral) },
+          label = {
+            Text(
+              strings.demoTestPresetGeneral,
+              fontWeight = if (isGeneral) FontWeight.Bold else FontWeight.Medium,
+            )
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isGeneral),
           modifier = Modifier.testTag("demo_preset_general"),
         )
       }
@@ -174,22 +199,40 @@ fun AutomationDemoTestSheet(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        val isSim1 = sampleSimSlot == 1
         FilterChip(
-          selected = sampleSimSlot == 1,
+          selected = isSim1,
           onClick = { sampleSimSlot = 1 },
-          label = { Text(strings.simSlot1) },
+          label = {
+            Text(strings.simSlot1, fontWeight = if (isSim1) FontWeight.Bold else FontWeight.Medium)
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isSim1),
           modifier = Modifier.testTag("demo_sim_1"),
         )
+        val isSim2 = sampleSimSlot == 2
         FilterChip(
-          selected = sampleSimSlot == 2,
+          selected = isSim2,
           onClick = { sampleSimSlot = 2 },
-          label = { Text(strings.simSlot2) },
+          label = {
+            Text(strings.simSlot2, fontWeight = if (isSim2) FontWeight.Bold else FontWeight.Medium)
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isSim2),
           modifier = Modifier.testTag("demo_sim_2"),
         )
+        val isWa = sampleSimSlot == SimSlotResolver.SOURCE_WHATSAPP
         FilterChip(
-          selected = sampleSimSlot == SimSlotResolver.SOURCE_WHATSAPP,
+          selected = isWa,
           onClick = { sampleSimSlot = SimSlotResolver.SOURCE_WHATSAPP },
-          label = { Text(strings.incomingSourceWhatsApp) },
+          label = {
+            Text(
+              strings.incomingSourceWhatsApp,
+              fontWeight = if (isWa) FontWeight.Bold else FontWeight.Medium,
+            )
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isWa),
           modifier = Modifier.testTag("demo_sim_whatsapp"),
         )
       }

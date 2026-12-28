@@ -107,6 +107,7 @@ data class ScheduledMessageEntity(
   val recipientPhone: String,
   val appType: WhatsAppType = WhatsAppType.WHATSAPP,
   val channel: ForwardChannel = ForwardChannel.WHATSAPP,
+  val channelsCsv: String = "",
   val targetEmail: String = "",
   val targetWebhookUrl: String = "",
   val messageText: String,
@@ -117,7 +118,27 @@ data class ScheduledMessageEntity(
   val status: ScheduleStatus = ScheduleStatus.PENDING,
   val lastRunAt: Long? = null,
   val createdAt: Long = System.currentTimeMillis(),
-)
+) {
+  fun resolvedChannels(): List<ForwardChannel> = parseChannels(channelsCsv, channel)
+
+  companion object {
+    fun encodeChannels(channels: Collection<ForwardChannel>): String =
+      channels.distinct().joinToString(",") { it.name }
+
+    fun parseChannels(csv: String, fallback: ForwardChannel): List<ForwardChannel> {
+      val parsed =
+        csv
+          .split(',')
+          .mapNotNull { token ->
+            val clean = token.trim()
+            if (clean.isEmpty()) null
+            else runCatching { ForwardChannel.valueOf(clean) }.getOrNull()
+          }
+          .distinct()
+      return parsed.ifEmpty { listOf(fallback) }
+    }
+  }
+}
 
 @Entity(tableName = "message_logs")
 data class MessageLogEntity(
@@ -157,6 +178,9 @@ data class SmsForwardRuleEntity(
   val viberPhone: String = "",
   val targetEmail: String = "",
   val targetWebhookUrl: String = "",
+  val webhookPairingEnabled: Boolean = false,
+  val webhookPairingNumber: String = "",
+  val webhookOnlyOtp: Boolean = false,
   val telegramHandle: String = "",
   val senderFilter: String = "",
   val keywordFilter: String = "",
@@ -293,9 +317,32 @@ data class WebhookEndpointEntity(
   val customHeadersRaw: String = "",
   val customJsonTemplate: String = "",
   val useGlobalHeaders: Boolean = true,
+  val pairingEnabled: Boolean = false,
+  val pairingNumber: String = "",
+  val onlyOtpMessages: Boolean = false,
   val forwardedCount: Int = 0,
   val lastStatusCode: Int = 0,
   val lastStatusDetail: String = "",
   val lastForwardedAt: Long? = null,
   val createdAt: Long = System.currentTimeMillis(),
 )
+
+@Entity(
+  tableName = "local_accounts",
+  indices = [Index(value = ["emailNormalized"], unique = true)],
+)
+data class LocalAccountEntity(
+  @PrimaryKey(autoGenerate = true) val id: Long = 0,
+  val emailNormalized: String,
+  val displayName: String = "",
+  val passwordHash: String,
+  val passwordSalt: String,
+  val recoveryQuestionIndex: Int = 0,
+  val recoveryAnswerHash: String = "",
+  val recoveryAnswerSalt: String = "",
+  val failedAttempts: Int = 0,
+  val lockedUntilMillis: Long = 0L,
+  val createdAt: Long = System.currentTimeMillis(),
+  val updatedAt: Long = System.currentTimeMillis(),
+)
+

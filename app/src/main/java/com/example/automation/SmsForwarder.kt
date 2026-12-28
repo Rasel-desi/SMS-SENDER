@@ -14,6 +14,7 @@ import com.example.data.ForwardChannel
 import com.example.data.IncomingSmsEntity
 import com.example.data.LogStatus
 import com.example.data.MessageLogEntity
+import com.example.data.PairingNumberUtils
 import com.example.data.RecipientEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
@@ -338,13 +339,23 @@ object SmsForwarder {
     simSlotIndex: Int = 0,
   ): Boolean {
     if (!endpoint.isEnabled) return false
-    if (!WebUrlUtils.isValid(endpoint.url)) return false
+    val resolvedForValidation =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = endpoint.url,
+        pairingCode = if (endpoint.pairingEnabled) endpoint.pairingNumber else "",
+        profileName = endpoint.name,
+      )
+    if (!WebUrlUtils.isValid(resolvedForValidation)) return false
 
     when (endpoint.simSlotFilter) {
       SimSlotFilter.ALL -> if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
       SimSlotFilter.SIM_1 -> if (simSlotIndex != 1) return false
       SimSlotFilter.SIM_2 -> if (simSlotIndex != 2) return false
       SimSlotFilter.WHATSAPP -> if (!SimSlotResolver.isWhatsAppSource(simSlotIndex)) return false
+    }
+
+    if (endpoint.onlyOtpMessages && WebLinkSender.extractOtpCode(body).isBlank()) {
+      return false
     }
 
     val senderFilter = endpoint.senderFilter.trim()
@@ -390,7 +401,19 @@ object SmsForwarder {
     val errors = mutableListOf<String>()
 
     matchingEndpoints.forEachIndexed { idx, endpoint ->
-      val normalizedUrl = WebUrlUtils.normalize(endpoint.url)
+      val explicitPairing =
+        if (endpoint.pairingEnabled) PairingNumberUtils.sanitize(endpoint.pairingNumber) else ""
+      val effectivePairing =
+        WebLinkSender.resolveEffectivePairingCode(
+          explicitPairingCode = explicitPairing,
+          config = globalConfig,
+        )
+      val normalizedUrl =
+        WebLinkSender.resolveTargetUrl(
+          rawUrl = endpoint.url,
+          pairingCode = effectivePairing,
+          profileName = endpoint.name,
+        )
       val effectiveConfig =
         WebLinkSender.mergeRequestConfig(
           globalConfig = globalConfig,
@@ -398,11 +421,15 @@ object SmsForwarder {
           customJsonTemplate = endpoint.customJsonTemplate,
           useGlobalHeaders = endpoint.useGlobalHeaders,
         )
-      val targetLabel = endpoint.name.ifBlank { normalizedUrl }
+      val baseName = endpoint.name.ifBlank { normalizedUrl }
+      val targetLabel =
+        if (effectivePairing.isNotBlank()) "$baseName [$effectivePairing]" else baseName
+      val eventName =
+        if (effectivePairing.isNotBlank()) "webhook_otp_pairing" else "webhook_sms_forward"
       val result =
         WebLinkSender.send(
           url = normalizedUrl,
-          event = "webhook_sms_forward",
+          event = eventName,
           sender = sender,
           message = body,
           rawBody = body,
@@ -410,6 +437,8 @@ object SmsForwarder {
           source = sourceType,
           recipientName = targetLabel,
           ruleName = endpoint.name,
+          pairingCode = effectivePairing,
+          profileName = endpoint.name,
           timestampMillis = now + idx,
           config = effectiveConfig,
         )
@@ -421,7 +450,7 @@ object SmsForwarder {
             repository = repository,
             targetName = targetLabel,
             webhookUrl = normalizedUrl,
-            event = "webhook_sms_forward",
+            event = eventName,
             sender = sender,
             message = body,
             rawBody = body,
@@ -431,6 +460,8 @@ object SmsForwarder {
             originalTimestampMillis = now + idx,
             errorDetail = result.detail,
             incomingSmsId = incomingSmsId,
+            pairingCode = effectivePairing,
+            profileName = endpoint.name,
             extraHeadersRaw = endpoint.customHeadersRaw,
             customJsonTemplate = endpoint.customJsonTemplate,
           )
@@ -630,8 +661,13 @@ object SmsForwarder {
         return@forEachIndexed
       }
 
+      val whatsAppBgConfig = repository.getWhatsAppBackgroundConfig()
+      val useBackgroundWhatsApp = whatsAppBgConfig.enabled
+
       var smsSentCount = 0
       var webhookSentCount = 0
+      var waBgSentCount = 0
+      var lastWaBgDetail = ""
       var waOpened = false
       var autoArmed = false
       val openedApps = mutableListOf<String>()
@@ -639,11 +675,25 @@ object SmsForwarder {
       var uiLaunchCount = 0
       var lastLaunchHadAutoTap = false
 
-      if (ruleIndex > 0 && channels.any { it != ForwardChannel.SMS && it != ForwardChannel.WEBHOOK }) {
+      val backgroundWaChannels =
+        if (useBackgroundWhatsApp) {
+          channels.filter {
+            it == ForwardChannel.WHATSAPP || it == ForwardChannel.WHATSAPP_BUSINESS
+          }
+        } else {
+          emptyList()
+        }
+      val appChannels =
+        channels.filter { ch ->
+          ch != ForwardChannel.SMS &&
+            ch != ForwardChannel.WEBHOOK &&
+            ch !in backgroundWaChannels
+        }
+
+      if (ruleIndex > 0 && appChannels.isNotEmpty()) {
         waitForTicketCompletion(context)
       }
 
-      val appChannels = channels.filter { it != ForwardChannel.SMS && it != ForwardChannel.WEBHOOK }
       val totalUiActions = targets.size * appChannels.size
 
       if (ForwardChannel.SMS in channels) {
@@ -666,29 +716,66 @@ object SmsForwarder {
       }
 
       if (ForwardChannel.WEBHOOK in channels) {
+        val shouldForwardWebhook =
+          !rule.webhookOnlyOtp || WebLinkSender.extractOtpCode(body).isNotBlank()
+        if (shouldForwardWebhook) {
+          val sourceType =
+            if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "whatsapp" else "sms"
+          val rulePairingCode =
+            if (rule.webhookPairingEnabled) PairingNumberUtils.sanitize(rule.webhookPairingNumber)
+            else ""
+          targets.forEach { target ->
+            val webRes =
+              forwardOverWebhook(
+                context = context,
+                repository = repository,
+                targetName = target.recipientName,
+                webhookUrl = target.targetWebhookUrl,
+                event = if (rulePairingCode.isNotBlank()) "webhook_otp_pairing" else "incoming_forward",
+                sender = sender,
+                formattedText = formattedText,
+                rawBody = body,
+                simSlot = simSlotIndex,
+                source = sourceType,
+                ruleName = rule.ruleName,
+                timestamp = now,
+                incomingSmsId = incomingSmsId,
+                pairingCode = rulePairingCode,
+                profileName = rule.ruleName,
+              )
+            if (webRes.first) {
+              webhookSentCount++
+            } else if (webRes.second.isNotBlank()) {
+              errors += "${target.recipientName}: ${webRes.second}"
+            }
+          }
+        }
+      }
+
+      if (backgroundWaChannels.isNotEmpty()) {
         val sourceType =
           if (SimSlotResolver.isWhatsAppSource(simSlotIndex)) "whatsapp" else "sms"
         targets.forEach { target ->
-          val webRes =
-            forwardOverWebhook(
-              context = context,
-              repository = repository,
-              targetName = target.recipientName,
-              webhookUrl = target.targetWebhookUrl,
-              event = "incoming_forward",
-              sender = sender,
-              formattedText = formattedText,
-              rawBody = body,
-              simSlot = simSlotIndex,
-              source = sourceType,
-              ruleName = rule.ruleName,
-              timestamp = now,
-              incomingSmsId = incomingSmsId,
-            )
-          if (webRes.first) {
-            webhookSentCount++
-          } else if (webRes.second.isNotBlank()) {
-            errors += "${target.recipientName}: ${webRes.second}"
+          backgroundWaChannels.forEach { waChannel ->
+            val waRes =
+              forwardOverWhatsAppBackground(
+                repository = repository,
+                config = whatsAppBgConfig,
+                targetName = target.recipientName,
+                recipientPhone = target.phoneForChannel(waChannel),
+                channel = waChannel,
+                formattedText = formattedText,
+                sender = sender,
+                source = sourceType,
+                ruleName = rule.ruleName,
+                timestamp = now,
+              )
+            if (waRes.first) {
+              waBgSentCount++
+              lastWaBgDetail = waRes.second
+            } else if (waRes.second.isNotBlank()) {
+              errors += "${target.recipientName} (${channelDisplayName(waChannel)}): ${waRes.second}"
+            }
           }
         }
       }
@@ -717,7 +804,7 @@ object SmsForwarder {
               autoReturn = autoReturn,
               timestamp = now,
               incomingSmsId = incomingSmsId,
-              alsoSentSms = smsSentCount > 0,
+              alsoSentSms = smsSentCount > 0 || waBgSentCount > 0,
               alwaysPostNotification = totalUiActions > 1,
               notificationOffset = memberIndex * 10 + appIndex,
             )
@@ -741,6 +828,9 @@ object SmsForwarder {
 
       val smsSentOk = smsSentCount > 0
       val webhookSentOk = webhookSentCount > 0
+      val waBgSentOk = waBgSentCount > 0
+      val bgSuccessKinds =
+        listOf(smsSentOk, webhookSentOk, waBgSentOk).count { it }
       if (incomingSmsId > 0L) {
         val hasWhatsAppOnly =
           appChannels.all {
@@ -749,12 +839,15 @@ object SmsForwarder {
         val newStatus =
           when {
             autoArmed -> SmsSendStatus.PENDING
-            smsSentOk && webhookSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_BOTH
+            bgSuccessKinds >= 2 && appChannels.isEmpty() -> SmsSendStatus.SENT_BOTH
+            waBgSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_WHATSAPP
             smsSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_SMS
             webhookSentOk && appChannels.isEmpty() -> SmsSendStatus.SENT_WEBHOOK
-            (smsSentOk || webhookSentOk) && openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
+            (smsSentOk || webhookSentOk || waBgSentOk) && openedApps.isNotEmpty() ->
+              SmsSendStatus.OPENED_APP
             waOpened && hasWhatsAppOnly -> SmsSendStatus.OPENED_WHATSAPP
             openedApps.isNotEmpty() -> SmsSendStatus.OPENED_APP
+            waBgSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_WHATSAPP
             smsSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_SMS
             webhookSentOk && errors.isNotEmpty() -> SmsSendStatus.SENT_WEBHOOK
             errors.isNotEmpty() -> SmsSendStatus.FAILED
@@ -762,19 +855,30 @@ object SmsForwarder {
           }
         val groupSuffix =
           if (rule.groupId != null) " (${targets.size} contacts)" else ""
+        val bgParts = buildList {
+          if (waBgSentOk) add("WhatsApp BG")
+          if (smsSentOk) add("SMS")
+          if (webhookSentOk) add("Web Link")
+        }
         val detail =
           when (newStatus) {
+            SmsSendStatus.SENT_WHATSAPP ->
+              if (lastWaBgDetail.isNotBlank()) {
+                "Background WhatsApp$groupSuffix • $lastWaBgDetail"
+              } else {
+                "Sent via Background WhatsApp$groupSuffix"
+              }
             SmsSendStatus.SENT_SMS -> "Sent via SMS$groupSuffix"
             SmsSendStatus.SENT_WEBHOOK -> "Sent to Web Link$groupSuffix"
-            SmsSendStatus.SENT_BOTH -> "Sent via SMS & Web Link$groupSuffix"
+            SmsSendStatus.SENT_BOTH -> {
+              val suffix =
+                if (waBgSentOk && lastWaBgDetail.isNotBlank()) " • $lastWaBgDetail" else ""
+              "Sent via ${bgParts.joinToString(" + ")}$groupSuffix$suffix"
+            }
             SmsSendStatus.OPENED_WHATSAPP -> "Opened WhatsApp$groupSuffix"
             SmsSendStatus.OPENED_APP -> {
-              val prefixParts = buildList {
-                if (smsSentOk) add("SMS")
-                if (webhookSentOk) add("Web Link")
-              }
               val prefix =
-                if (prefixParts.isNotEmpty()) "${prefixParts.joinToString(" + ")} + " else ""
+                if (bgParts.isNotEmpty()) "${bgParts.joinToString(" + ")} + " else ""
               "${prefix}Opened ${openedApps.joinToString(", ")}$groupSuffix"
             }
             SmsSendStatus.PENDING -> "Auto-send armed for ${openedApps.joinToString(", ")}$groupSuffix"
@@ -818,6 +922,7 @@ object SmsForwarder {
     val cleanMsg = messageText.trim()
     if (cleanMsg.isBlank() || members.isEmpty()) return 0 to 0
     val autoReturn = repository.autoReturnAfterSend.first()
+    val whatsAppBgConfig = repository.getWhatsAppBackgroundConfig()
     val now = System.currentTimeMillis()
     var successCount = 0
     var failedCount = 0
@@ -869,6 +974,24 @@ object SmsForwarder {
             timestamp = now + index,
           )
         if (webRes.first) successCount++ else failedCount++
+      } else if (
+        whatsAppBgConfig.enabled &&
+          (channel == ForwardChannel.WHATSAPP || channel == ForwardChannel.WHATSAPP_BUSINESS)
+      ) {
+        val waRes =
+          forwardOverWhatsAppBackground(
+            repository = repository,
+            config = whatsAppBgConfig,
+            targetName = target.recipientName,
+            recipientPhone = target.phoneForChannel(channel),
+            channel = channel,
+            formattedText = cleanMsg,
+            sender = "SMS- Sender",
+            source = "group",
+            ruleName = group.name,
+            timestamp = now + index,
+          )
+        if (waRes.first) successCount++ else failedCount++
       } else {
         if (uiLaunchCount > 0) {
           if (lastLaunchHadAutoTap) {
@@ -919,6 +1042,45 @@ object SmsForwarder {
       ForwardChannel.WEBHOOK -> "Web Link"
     }
 
+  private suspend fun forwardOverWhatsAppBackground(
+    repository: AutoMessageRepository,
+    config: com.example.data.WhatsAppBackgroundConfig,
+    targetName: String,
+    recipientPhone: String,
+    channel: ForwardChannel,
+    formattedText: String,
+    sender: String,
+    source: String,
+    ruleName: String,
+    timestamp: Long,
+    scheduledMessageId: Long? = null,
+  ): Pair<Boolean, String> {
+    val label = channelDisplayName(channel)
+    val result =
+      WhatsAppBackgroundSender.send(
+        config = config,
+        recipientPhone = recipientPhone,
+        messageText = formattedText,
+        recipientName = targetName,
+        sender = sender,
+        source = source,
+        ruleName = ruleName,
+        timestampMillis = timestamp,
+      )
+    repository.insertLog(
+      MessageLogEntity(
+        scheduledMessageId = scheduledMessageId,
+        recipientName = "$targetName ($label BG)",
+        recipientPhone = recipientPhone,
+        messageText = formattedText,
+        status = if (result.success) LogStatus.WHATSAPP_API_SENT else LogStatus.FAILED,
+        detail = result.detail,
+        timestamp = timestamp,
+      )
+    )
+    return result.success to result.detail
+  }
+
   private suspend fun forwardOverWebhook(
     context: Context,
     repository: AutoMessageRepository,
@@ -937,10 +1099,16 @@ object SmsForwarder {
     pairingCode: String = "",
     profileName: String = "",
   ): Pair<Boolean, String> {
+    val webhookConfig = repository.getWebhookRequestConfig()
+    val effectivePairing =
+      WebLinkSender.resolveEffectivePairingCode(
+        explicitPairingCode = pairingCode,
+        config = webhookConfig,
+      )
     val normalizedUrl =
       WebLinkSender.resolveTargetUrl(
         rawUrl = webhookUrl,
-        pairingCode = pairingCode,
+        pairingCode = effectivePairing,
         profileName = profileName,
       )
     if (!WebUrlUtils.isValid(normalizedUrl)) {
@@ -958,7 +1126,6 @@ object SmsForwarder {
       return false to msg
     }
 
-    val webhookConfig = repository.getWebhookRequestConfig()
     val result =
       WebLinkSender.send(
         url = normalizedUrl,
@@ -970,7 +1137,7 @@ object SmsForwarder {
         source = source,
         recipientName = targetName,
         ruleName = ruleName,
-        pairingCode = pairingCode,
+        pairingCode = effectivePairing,
         profileName = profileName,
         timestampMillis = timestamp,
         config = webhookConfig,
@@ -994,7 +1161,7 @@ object SmsForwarder {
           errorDetail = result.detail,
           incomingSmsId = incomingSmsId,
           scheduledMessageId = scheduledMessageId,
-          pairingCode = pairingCode,
+          pairingCode = effectivePairing,
           profileName = profileName,
         )
       } else {

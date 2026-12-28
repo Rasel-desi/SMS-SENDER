@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
@@ -70,6 +71,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.automation.WebLinkSender
 import com.example.data.AppThemeMode
+import com.example.data.PairingNumberUtils
 import com.example.data.WebhookEndpointEntity
 import com.example.data.WebhookHeaderCodec
 import com.example.data.WebhookRequestConfig
@@ -78,6 +80,7 @@ import com.example.ui.MainUiState
 import com.example.ui.components.WebhookHeadersEditor
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -92,6 +95,7 @@ fun WebhookSettingsScreen(
   onDeleteEndpoint: (WebhookEndpointEntity) -> Unit,
   onTestEndpoint: (WebhookEndpointEntity) -> Unit,
   onDismissTestResult: () -> Unit,
+  onSavePairingConfig: (Boolean, String) -> Unit,
   onSaveGlobalConfig: (WebhookRequestConfig) -> Unit,
   onToggleWebhookAutoRetry: (Boolean) -> Unit,
   onRetryPendingWebhooksNow: () -> Unit,
@@ -104,6 +108,10 @@ fun WebhookSettingsScreen(
   val clipboardManager = LocalClipboardManager.current
 
   val initialConfig = uiState.webhookRequestConfig
+  var pairingEnabled by remember(initialConfig) { mutableStateOf(initialConfig.pairingEnabled) }
+  var pairingNumber by remember(initialConfig) { mutableStateOf(initialConfig.defaultPairingNumber) }
+  var showPairingError by remember { mutableStateOf(false) }
+
   var authHeaderName by remember(initialConfig) {
     mutableStateOf(initialConfig.authHeaderName.ifBlank { "Authorization" })
   }
@@ -117,8 +125,13 @@ fun WebhookSettingsScreen(
   }
   var deletingEndpoint by remember { mutableStateOf<WebhookEndpointEntity?>(null) }
 
-  val samplePreview = remember(customJsonTemplate) {
-    WebLinkSender.previewSamplePayload(customJsonTemplate)
+  val cleanDraftPairing = remember(pairingNumber) { PairingNumberUtils.sanitize(pairingNumber) }
+  val isDraftPairingValid = remember(cleanDraftPairing) { PairingNumberUtils.isValid(cleanDraftPairing) }
+  val samplePreview = remember(customJsonTemplate, cleanDraftPairing) {
+    WebLinkSender.previewSamplePayload(
+      template = customJsonTemplate,
+      samplePairingNumber = cleanDraftPairing.ifBlank { "PAIR-101" },
+    )
   }
   val isTemplateValid = remember(customJsonTemplate) {
     WebLinkSender.validateTemplate(customJsonTemplate)
@@ -200,10 +213,157 @@ fun WebhookSettingsScreen(
               )
               WebhookStatusChip(
                 text =
+                  if (initialConfig.effectivePairingNumber.isNotBlank()) {
+                    String.format(
+                      strings.webhookPairingActiveBadgeFormat,
+                      initialConfig.effectivePairingNumber,
+                    )
+                  } else {
+                    strings.webhookPairingOffBadge
+                  },
+                color =
+                  if (initialConfig.effectivePairingNumber.isNotBlank()) StatusSuccess
+                  else MaterialTheme.colorScheme.tertiary,
+              )
+              WebhookStatusChip(
+                text =
                   if (uiState.readiness.isNetworkAvailable) strings.statusOnShort
                   else strings.statusOffShort,
                 color = if (uiState.readiness.isNetworkAvailable) StatusSuccess else StatusWarning,
               )
+            }
+          }
+        }
+      }
+
+      // Dedicated Web Link OTP Pairing System Card
+      item {
+        Surface(
+          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.surface,
+          shadowElevation = if (isDark) 2.dp else 4.dp,
+          border =
+            BorderStroke(
+              1.2.dp,
+              if (pairingEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+              else MaterialTheme.colorScheme.outlineVariant,
+            ),
+          modifier = Modifier.fillMaxWidth().testTag("webhook_otp_pairing_card"),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                  text = strings.webhookPairingSectionTitle,
+                  style = MaterialTheme.typography.titleMedium,
+                  fontWeight = FontWeight.ExtraBold,
+                  color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                  text = strings.webhookPairingSectionSubtitle,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = pairingEnabled,
+                onCheckedChange = { enabled ->
+                  pairingEnabled = enabled
+                  showPairingError = false
+                  if (enabled && pairingNumber.isBlank()) {
+                    pairingNumber = PairingNumberUtils.generateSixDigitCode()
+                  }
+                },
+                modifier = Modifier.testTag("webhook_global_pairing_switch"),
+              )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            OutlinedTextField(
+              value = pairingNumber,
+              onValueChange = {
+                pairingNumber = it
+                showPairingError = false
+              },
+              label = { Text(strings.webhookPairingNumberLabel) },
+              placeholder = { Text(strings.webhookPairingNumberHint) },
+              leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+              trailingIcon = {
+                if (cleanDraftPairing.isNotBlank()) {
+                  IconButton(
+                    onClick = {
+                      clipboardManager.setText(AnnotatedString(cleanDraftPairing))
+                      Toast.makeText(context, strings.copiedToClipboardToast, Toast.LENGTH_SHORT)
+                        .show()
+                    },
+                    modifier = Modifier.testTag("webhook_copy_pairing_number_btn"),
+                  ) {
+                    Icon(
+                      imageVector = AppIcons.ContentCopy,
+                      contentDescription = strings.copyBtn,
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                }
+              },
+              isError = showPairingError || (pairingEnabled && pairingNumber.isNotBlank() && !isDraftPairingValid),
+              supportingText = {
+                if (showPairingError || (pairingEnabled && pairingNumber.isNotBlank() && !isDraftPairingValid)) {
+                  Text(strings.webhookPairingInvalidError, color = StatusError)
+                } else {
+                  Text(strings.webhookPairingHelperNote)
+                }
+              },
+              singleLine = true,
+              textStyle = MaterialTheme.typography.titleSmall.copy(
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+              ),
+              modifier = Modifier.fillMaxWidth().testTag("webhook_global_pairing_number_input"),
+            )
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+              OutlinedButton(
+                onClick = {
+                  pairingNumber = PairingNumberUtils.generateSixDigitCode()
+                  pairingEnabled = true
+                  showPairingError = false
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("webhook_generate_pairing_btn"),
+              ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(strings.webhookPairingGenerateBtn, maxLines = 1)
+              }
+              Button(
+                onClick = {
+                  if (pairingEnabled && !isDraftPairingValid) {
+                    showPairingError = true
+                    return@Button
+                  }
+                  onSavePairingConfig(pairingEnabled, cleanDraftPairing)
+                },
+                modifier =
+                  Modifier.weight(1f).heightIn(min = 48.dp).testTag("webhook_save_pairing_btn"),
+              ) {
+                Text(
+                  strings.webhookPairingSaveBtn,
+                  fontWeight = FontWeight.Bold,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+              }
             }
           }
         }
@@ -431,10 +591,30 @@ fun WebhookSettingsScreen(
               verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
               authHeaderPresets.forEach { preset ->
+                val isSelected = authHeaderName.equals(preset, ignoreCase = true)
                 FilterChip(
-                  selected = authHeaderName.equals(preset, ignoreCase = true),
+                  selected = isSelected,
                   onClick = { authHeaderName = preset },
-                  label = { Text(preset, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                  leadingIcon =
+                    if (isSelected) {
+                      {
+                        Icon(
+                          imageVector = Icons.Rounded.Check,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                      }
+                    } else null,
+                  label = {
+                    Text(
+                      text = preset,
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                    )
+                  },
+                  colors = AppSelectionStyles.filterChipColors(),
+                  border = AppSelectionStyles.filterChipBorder(isSelected),
                   modifier = Modifier.testTag("webhook_global_auth_preset_$preset"),
                 )
               }
@@ -512,22 +692,76 @@ fun WebhookSettingsScreen(
               horizontalArrangement = Arrangement.spacedBy(8.dp),
               verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+              val isDefaultSelected = customJsonTemplate.isBlank()
               FilterChip(
-                selected = customJsonTemplate.isBlank(),
+                selected = isDefaultSelected,
                 onClick = { customJsonTemplate = "" },
-                label = { Text(strings.webhookPresetDefault) },
+                leadingIcon =
+                  if (isDefaultSelected) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = {
+                  Text(
+                    text = strings.webhookPresetDefault,
+                    fontWeight = if (isDefaultSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isDefaultSelected),
                 modifier = Modifier.testTag("webhook_screen_preset_default"),
               )
+              val isOtpSelected = customJsonTemplate.trim() == WebLinkSender.EXTENSION_OTP_TEMPLATE
               FilterChip(
-                selected = customJsonTemplate.trim() == WebLinkSender.EXTENSION_OTP_TEMPLATE,
+                selected = isOtpSelected,
                 onClick = { customJsonTemplate = WebLinkSender.EXTENSION_OTP_TEMPLATE },
-                label = { Text(strings.webhookPresetExtensionOtp) },
+                leadingIcon =
+                  if (isOtpSelected) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = {
+                  Text(
+                    text = strings.webhookPresetExtensionOtp,
+                    fontWeight = if (isOtpSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isOtpSelected),
                 modifier = Modifier.testTag("webhook_screen_preset_extension_otp"),
               )
+              val isSimpleSelected = customJsonTemplate.trim() == WebLinkSender.SIMPLE_TEXT_TEMPLATE
               FilterChip(
-                selected = customJsonTemplate.trim() == WebLinkSender.SIMPLE_TEXT_TEMPLATE,
+                selected = isSimpleSelected,
                 onClick = { customJsonTemplate = WebLinkSender.SIMPLE_TEXT_TEMPLATE },
-                label = { Text(strings.webhookPresetSimpleText) },
+                leadingIcon =
+                  if (isSimpleSelected) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = {
+                  Text(
+                    text = strings.webhookPresetSimpleText,
+                    fontWeight = if (isSimpleSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isSimpleSelected),
                 modifier = Modifier.testTag("webhook_screen_preset_simple_text"),
               )
             }
@@ -662,6 +896,8 @@ fun WebhookSettingsScreen(
                       secretToken = secretToken.trim(),
                       customHeadersRaw = WebhookHeaderCodec.serializeLines(globalHeaders),
                       customJsonTemplate = customJsonTemplate.trim(),
+                      pairingEnabled = pairingEnabled,
+                      defaultPairingNumber = cleanDraftPairing,
                     )
                   )
                 },
@@ -884,6 +1120,18 @@ private fun WebhookEndpointCard(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        if (endpoint.pairingEnabled && endpoint.pairingNumber.isNotBlank()) {
+          WebhookStatusChip(
+            text = String.format(strings.webhookPairingActiveBadgeFormat, endpoint.pairingNumber),
+            color = StatusSuccess,
+          )
+        }
+        if (endpoint.onlyOtpMessages) {
+          WebhookStatusChip(
+            text = strings.webhookOnlyOtpBadge,
+            color = StatusWarning,
+          )
+        }
         WebhookStatusChip(
           text = strings.simSlotFilterLabel(endpoint.simSlotFilter),
           color = MaterialTheme.colorScheme.primary,

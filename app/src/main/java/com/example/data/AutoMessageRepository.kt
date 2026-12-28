@@ -14,6 +14,14 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by
   preferencesDataStore(name = "barta_auto_prefs")
 
+data class LocalAccountSession(
+  val email: String = "",
+  val displayName: String = "",
+) {
+  val isSignedIn: Boolean
+    get() = email.isNotBlank()
+}
+
 class AutoMessageRepository(context: Context, private val database: AppDatabase) {
   private val appContext = context.applicationContext ?: context
   private val recipientDao = database.recipientDao()
@@ -25,6 +33,7 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
   private val pendingWebhookRetryDao = database.pendingWebhookRetryDao()
   private val extensionProfileDao = database.extensionProfileDao()
   private val webhookEndpointDao = database.webhookEndpointDao()
+  private val localAccountDao = database.localAccountDao()
 
   private object PrefKeys {
     val LANGUAGE = stringPreferencesKey("app_language")
@@ -38,6 +47,8 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     val WEBHOOK_SECRET_TOKEN = stringPreferencesKey("webhook_secret_token")
     val WEBHOOK_CUSTOM_HEADERS = stringPreferencesKey("webhook_custom_headers")
     val WEBHOOK_JSON_TEMPLATE = stringPreferencesKey("webhook_json_template")
+    val WEBHOOK_PAIRING_ENABLED = booleanPreferencesKey("webhook_pairing_enabled")
+    val WEBHOOK_PAIRING_NUMBER = stringPreferencesKey("webhook_pairing_number")
     val DEFAULT_EXTENSION_WEBHOOK_URL = stringPreferencesKey("default_extension_webhook_url")
     val UPDATE_CHECK_URL = stringPreferencesKey("app_update_check_url")
     val AUTO_CHECK_UPDATES = booleanPreferencesKey("app_auto_check_updates")
@@ -48,6 +59,15 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     val DEV_WEBSITE = stringPreferencesKey("developer_website")
     val THEME_MODE = stringPreferencesKey("app_theme_mode")
     val DEMO_SESSION_EMAIL = stringPreferencesKey("demo_session_email")
+    val LOCAL_ACCOUNT_EMAIL = stringPreferencesKey("local_account_email")
+    val LOCAL_ACCOUNT_NAME = stringPreferencesKey("local_account_name")
+    val WA_BG_ENABLED = booleanPreferencesKey("wa_bg_enabled")
+    val WA_BG_PROVIDER = stringPreferencesKey("wa_bg_provider")
+    val WA_BG_PHONE_NUMBER_ID = stringPreferencesKey("wa_bg_phone_number_id")
+    val WA_BG_ACCESS_TOKEN = stringPreferencesKey("wa_bg_access_token")
+    val WA_BG_API_VERSION = stringPreferencesKey("wa_bg_api_version")
+    val WA_BG_CUSTOM_URL = stringPreferencesKey("wa_bg_custom_url")
+    val WA_BG_CUSTOM_AUTH_HEADER = stringPreferencesKey("wa_bg_custom_auth_header")
   }
 
   val recipients: Flow<List<RecipientEntity>> = recipientDao.observeAll()
@@ -94,6 +114,28 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
         secretToken = prefs[PrefKeys.WEBHOOK_SECRET_TOKEN] ?: "",
         customHeadersRaw = prefs[PrefKeys.WEBHOOK_CUSTOM_HEADERS] ?: "",
         customJsonTemplate = prefs[PrefKeys.WEBHOOK_JSON_TEMPLATE] ?: "",
+        pairingEnabled = prefs[PrefKeys.WEBHOOK_PAIRING_ENABLED] ?: false,
+        defaultPairingNumber = prefs[PrefKeys.WEBHOOK_PAIRING_NUMBER] ?: "",
+      )
+    }
+
+  val whatsAppBackgroundConfig: Flow<WhatsAppBackgroundConfig> =
+    appContext.dataStore.data.map { prefs ->
+      val providerName = prefs[PrefKeys.WA_BG_PROVIDER]
+      val provider =
+        WhatsAppBackgroundProvider.entries.firstOrNull { it.name == providerName }
+          ?: WhatsAppBackgroundProvider.META_CLOUD_API
+      WhatsAppBackgroundConfig(
+        enabled = prefs[PrefKeys.WA_BG_ENABLED] ?: false,
+        provider = provider,
+        phoneNumberId = prefs[PrefKeys.WA_BG_PHONE_NUMBER_ID] ?: "",
+        accessToken = prefs[PrefKeys.WA_BG_ACCESS_TOKEN] ?: "",
+        apiVersion =
+          prefs[PrefKeys.WA_BG_API_VERSION]?.takeIf { it.isNotBlank() } ?: "v21.0",
+        customGatewayUrl = prefs[PrefKeys.WA_BG_CUSTOM_URL] ?: "",
+        customAuthHeader =
+          prefs[PrefKeys.WA_BG_CUSTOM_AUTH_HEADER]?.takeIf { it.isNotBlank() }
+            ?: "Authorization",
       )
     }
 
@@ -117,6 +159,14 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
       prefs[PrefKeys.DEMO_SESSION_EMAIL]?.trim().orEmpty()
     }
 
+  val localAccountSession: Flow<LocalAccountSession> =
+    appContext.dataStore.data.map { prefs ->
+      LocalAccountSession(
+        email = prefs[PrefKeys.LOCAL_ACCOUNT_EMAIL]?.trim().orEmpty(),
+        displayName = prefs[PrefKeys.LOCAL_ACCOUNT_NAME]?.trim().orEmpty(),
+      )
+    }
+
   val developerInfo: Flow<DeveloperInfo> =
     appContext.dataStore.data.map { prefs ->
       val defaults = DeveloperInfo()
@@ -133,6 +183,9 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     }
 
   suspend fun getWebhookRequestConfig(): WebhookRequestConfig = webhookRequestConfig.first()
+
+  suspend fun getWhatsAppBackgroundConfig(): WhatsAppBackgroundConfig =
+    whatsAppBackgroundConfig.first()
 
   suspend fun getDefaultExtensionWebhookUrl(): String = defaultExtensionWebhookUrl.first()
 
@@ -184,6 +237,33 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
       prefs[PrefKeys.WEBHOOK_SECRET_TOKEN] = config.secretToken.trim()
       prefs[PrefKeys.WEBHOOK_CUSTOM_HEADERS] = config.customHeadersRaw.trim()
       prefs[PrefKeys.WEBHOOK_JSON_TEMPLATE] = config.customJsonTemplate.trim()
+      prefs[PrefKeys.WEBHOOK_PAIRING_ENABLED] = config.pairingEnabled
+      prefs[PrefKeys.WEBHOOK_PAIRING_NUMBER] =
+        PairingNumberUtils.sanitize(config.defaultPairingNumber)
+    }
+  }
+
+  suspend fun saveWebhookPairingConfig(enabled: Boolean, pairingNumber: String) {
+    appContext.dataStore.edit { prefs ->
+      prefs[PrefKeys.WEBHOOK_PAIRING_ENABLED] = enabled
+      prefs[PrefKeys.WEBHOOK_PAIRING_NUMBER] = PairingNumberUtils.sanitize(pairingNumber)
+    }
+  }
+
+  suspend fun saveWhatsAppBackgroundConfig(config: WhatsAppBackgroundConfig) {
+    appContext.dataStore.edit { prefs ->
+      prefs[PrefKeys.WA_BG_ENABLED] = config.enabled
+      prefs[PrefKeys.WA_BG_PROVIDER] = config.provider.name
+      prefs[PrefKeys.WA_BG_PHONE_NUMBER_ID] =
+        com.example.automation.WhatsAppBackgroundSender.sanitizePhoneNumberId(config.phoneNumberId)
+      prefs[PrefKeys.WA_BG_ACCESS_TOKEN] = config.accessToken.trim()
+      prefs[PrefKeys.WA_BG_API_VERSION] =
+        com.example.automation.WhatsAppBackgroundSender.sanitizeApiVersion(config.apiVersion)
+      prefs[PrefKeys.WA_BG_CUSTOM_URL] =
+        if (config.customGatewayUrl.isNotBlank()) WebUrlUtils.normalize(config.customGatewayUrl)
+        else ""
+      prefs[PrefKeys.WA_BG_CUSTOM_AUTH_HEADER] =
+        config.customAuthHeader.trim().ifBlank { "Authorization" }
     }
   }
 
@@ -209,6 +289,170 @@ class AutoMessageRepository(context: Context, private val database: AppDatabase)
     appContext.dataStore.edit { prefs ->
       prefs[PrefKeys.DEMO_SESSION_EMAIL] = email.trim().lowercase()
     }
+  }
+
+  suspend fun setLocalAccountSession(email: String, displayName: String) {
+    appContext.dataStore.edit { prefs ->
+      prefs[PrefKeys.LOCAL_ACCOUNT_EMAIL] = PasswordSecurity.normalizeEmail(email)
+      prefs[PrefKeys.LOCAL_ACCOUNT_NAME] = displayName.trim()
+      if (email.isNotBlank()) {
+        prefs[PrefKeys.DEMO_SESSION_EMAIL] = ""
+      }
+    }
+  }
+
+  suspend fun clearLocalAccountSession() {
+    appContext.dataStore.edit { prefs ->
+      prefs[PrefKeys.LOCAL_ACCOUNT_EMAIL] = ""
+      prefs[PrefKeys.LOCAL_ACCOUNT_NAME] = ""
+    }
+  }
+
+  suspend fun registerLocalAccount(
+    displayName: String,
+    email: String,
+    password: String,
+    confirmPassword: String,
+    recoveryQuestionIndex: Int,
+    recoveryAnswer: String,
+  ): AccountAuthResult {
+    val cleanName = displayName.trim()
+    if (cleanName.isBlank()) return AccountAuthResult.EmptyName
+    val normalizedEmail = PasswordSecurity.normalizeEmail(email)
+    if (!PasswordSecurity.isValidEmail(normalizedEmail)) return AccountAuthResult.InvalidEmail
+    if (PasswordSecurity.validatePassword(password) != null) return AccountAuthResult.WeakPassword
+    if (password != confirmPassword) return AccountAuthResult.PasswordMismatch
+    val normalizedAnswer = PasswordSecurity.normalizeRecoveryAnswer(recoveryAnswer)
+    if (normalizedAnswer.length < 2) return AccountAuthResult.EmptyRecoveryAnswer
+
+    val existing = localAccountDao.findByEmail(normalizedEmail)
+    if (existing != null) return AccountAuthResult.AccountAlreadyExists
+
+    val passwordHash = PasswordSecurity.hashSecret(password)
+    val answerHash = PasswordSecurity.hashSecret(normalizedAnswer)
+    val now = System.currentTimeMillis()
+    val entity =
+      LocalAccountEntity(
+        emailNormalized = normalizedEmail,
+        displayName = cleanName.take(80),
+        passwordHash = passwordHash.hashEncoded,
+        passwordSalt = passwordHash.saltHex,
+        recoveryQuestionIndex = recoveryQuestionIndex.coerceIn(0, 3),
+        recoveryAnswerHash = answerHash.hashEncoded,
+        recoveryAnswerSalt = answerHash.saltHex,
+        failedAttempts = 0,
+        lockedUntilMillis = 0L,
+        createdAt = now,
+        updatedAt = now,
+      )
+    localAccountDao.insert(entity)
+    setLocalAccountSession(normalizedEmail, entity.displayName)
+    return AccountAuthResult.Success(email = normalizedEmail, displayName = entity.displayName)
+  }
+
+  suspend fun authenticateLocalAccount(email: String, password: String): AccountAuthResult {
+    val normalizedEmail = PasswordSecurity.normalizeEmail(email)
+    if (!PasswordSecurity.isValidEmail(normalizedEmail)) return AccountAuthResult.InvalidEmail
+    val account = localAccountDao.findByEmail(normalizedEmail)
+      ?: return AccountAuthResult.AccountNotFound
+
+    val now = System.currentTimeMillis()
+    if (account.lockedUntilMillis > now) {
+      val remainingSeconds = ((account.lockedUntilMillis - now + 999L) / 1000L).toInt().coerceAtLeast(1)
+      return AccountAuthResult.AccountLocked(remainingSeconds)
+    }
+
+    val verified =
+      PasswordSecurity.verifySecret(
+        secret = password,
+        saltHex = account.passwordSalt,
+        expectedEncodedHash = account.passwordHash,
+      )
+    if (verified) {
+      if (account.failedAttempts > 0 || account.lockedUntilMillis > 0L) {
+        localAccountDao.update(
+          account.copy(failedAttempts = 0, lockedUntilMillis = 0L, updatedAt = now)
+        )
+      }
+      setLocalAccountSession(account.emailNormalized, account.displayName)
+      return AccountAuthResult.Success(
+        email = account.emailNormalized,
+        displayName = account.displayName,
+      )
+    }
+
+    val nextFailed = account.failedAttempts + 1
+    return if (nextFailed >= PasswordSecurity.MAX_FAILED_ATTEMPTS) {
+      val lockUntil = now + PasswordSecurity.LOCKOUT_DURATION_MS
+      localAccountDao.update(
+        account.copy(failedAttempts = 0, lockedUntilMillis = lockUntil, updatedAt = now)
+      )
+      AccountAuthResult.AccountLocked((PasswordSecurity.LOCKOUT_DURATION_MS / 1000L).toInt())
+    } else {
+      localAccountDao.update(account.copy(failedAttempts = nextFailed, updatedAt = now))
+      AccountAuthResult.WrongPassword(PasswordSecurity.MAX_FAILED_ATTEMPTS - nextFailed)
+    }
+  }
+
+  suspend fun lookupAccountRecoveryQuestion(email: String): Int? {
+    val normalizedEmail = PasswordSecurity.normalizeEmail(email)
+    if (!PasswordSecurity.isValidEmail(normalizedEmail)) return null
+    return localAccountDao.findByEmail(normalizedEmail)?.recoveryQuestionIndex
+  }
+
+  suspend fun resetLocalAccountPassword(
+    email: String,
+    recoveryAnswer: String,
+    newPassword: String,
+    confirmNewPassword: String,
+  ): AccountAuthResult {
+    val normalizedEmail = PasswordSecurity.normalizeEmail(email)
+    if (!PasswordSecurity.isValidEmail(normalizedEmail)) return AccountAuthResult.InvalidEmail
+    val account = localAccountDao.findByEmail(normalizedEmail)
+      ?: return AccountAuthResult.AccountNotFound
+
+    val now = System.currentTimeMillis()
+    if (account.lockedUntilMillis > now) {
+      val remainingSeconds = ((account.lockedUntilMillis - now + 999L) / 1000L).toInt().coerceAtLeast(1)
+      return AccountAuthResult.AccountLocked(remainingSeconds)
+    }
+
+    val normalizedAnswer = PasswordSecurity.normalizeRecoveryAnswer(recoveryAnswer)
+    if (normalizedAnswer.length < 2) return AccountAuthResult.EmptyRecoveryAnswer
+    if (PasswordSecurity.validatePassword(newPassword) != null) return AccountAuthResult.WeakPassword
+    if (newPassword != confirmNewPassword) return AccountAuthResult.PasswordMismatch
+
+    val answerVerified =
+      PasswordSecurity.verifySecret(
+        secret = normalizedAnswer,
+        saltHex = account.recoveryAnswerSalt,
+        expectedEncodedHash = account.recoveryAnswerHash,
+      )
+    if (!answerVerified) {
+      val nextFailed = account.failedAttempts + 1
+      return if (nextFailed >= PasswordSecurity.MAX_FAILED_ATTEMPTS) {
+        val lockUntil = now + PasswordSecurity.LOCKOUT_DURATION_MS
+        localAccountDao.update(
+          account.copy(failedAttempts = 0, lockedUntilMillis = lockUntil, updatedAt = now)
+        )
+        AccountAuthResult.AccountLocked((PasswordSecurity.LOCKOUT_DURATION_MS / 1000L).toInt())
+      } else {
+        localAccountDao.update(account.copy(failedAttempts = nextFailed, updatedAt = now))
+        AccountAuthResult.WrongRecoveryAnswer(PasswordSecurity.MAX_FAILED_ATTEMPTS - nextFailed)
+      }
+    }
+
+    val newHash = PasswordSecurity.hashSecret(newPassword)
+    localAccountDao.update(
+      account.copy(
+        passwordHash = newHash.hashEncoded,
+        passwordSalt = newHash.saltHex,
+        failedAttempts = 0,
+        lockedUntilMillis = 0L,
+        updatedAt = now,
+      )
+    )
+    return AccountAuthResult.PasswordResetSuccess(email = account.emailNormalized)
   }
 
   suspend fun saveDeveloperInfo(info: DeveloperInfo) {

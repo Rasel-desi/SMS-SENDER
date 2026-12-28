@@ -294,3 +294,18 @@ interface WebhookEndpointDao {
     incrementCount: Int,
   )
 }
+
+@Dao
+interface LocalAccountDao {
+  @Query("SELECT * FROM local_accounts WHERE emailNormalized = :emailNormalized LIMIT 1")
+  suspend fun findByEmail(emailNormalized: String): LocalAccountEntity?
+
+  @Insert(onConflict = OnConflictStrategy.ABORT)
+  suspend fun insert(account: LocalAccountEntity): Long
+
+  @Update suspend fun update(account: LocalAccountEntity)
+
+  @Query("SELECT COUNT(*) FROM local_accounts")
+  suspend fun countAccounts(): Int
+}
+

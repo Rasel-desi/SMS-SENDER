@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.example.data.ExtensionProfileEntity
 import com.example.data.SimSlotFilter
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppSelectionStyles
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -134,10 +135,18 @@ fun ExtensionProfileSheet(
             SimSlotFilter.ALL,
             SimSlotFilter.WHATSAPP,
           ).forEach { slot ->
+            val isSelected = simSlotFilter == slot
             FilterChip(
-              selected = simSlotFilter == slot,
+              selected = isSelected,
               onClick = { simSlotFilter = slot },
-              label = { Text(strings.simSlotFilterLabel(slot)) },
+              label = {
+                Text(
+                  text = strings.simSlotFilterLabel(slot),
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(isSelected),
               modifier = Modifier.testTag("ext_profile_sim_${slot.name.lowercase()}"),
             )
           }

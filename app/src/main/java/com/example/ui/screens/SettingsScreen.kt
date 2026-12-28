@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
@@ -49,17 +50,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.automation.PlayInAppUpdateUiState
 import com.example.data.AppLanguage
 import com.example.data.AppUpdateInfo
 import com.example.data.DeveloperInfo
 import com.example.data.ForwardChannel
+import com.example.data.LocalAccountSession
+import com.example.data.WhatsAppBackgroundConfig
 import com.example.firebase.CloudSyncUiState
 import com.example.ui.MainUiState
 import com.example.ui.components.AppUpdateCard
 import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.DemoAccountCard
 import com.example.ui.components.DeveloperDetailsCard
+import com.example.ui.components.LocalEmailAccountCard
+import com.example.ui.components.WhatsAppBackgroundCard
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -81,14 +88,21 @@ fun SettingsScreen(
   onToggleMonitorWhatsApp: (Boolean) -> Unit = {},
   onToggleWebhookAutoRetry: (Boolean) -> Unit = {},
   onOpenWebhookConfig: () -> Unit = {},
+  onSaveWhatsAppBackgroundConfig: (WhatsAppBackgroundConfig) -> Unit = {},
+  onTestWhatsAppBackground: (WhatsAppBackgroundConfig, String, String) -> Unit = { _, _, _ -> },
+  onDismissWhatsAppBgTest: () -> Unit = {},
   onSelectCountryCode: (String) -> Unit = {},
   onSelectLanguage: (AppLanguage) -> Unit,
+  playUpdateState: PlayInAppUpdateUiState = PlayInAppUpdateUiState.Idle,
   onCheckForAppUpdate: () -> Unit = {},
+  onStartPlayUpdate: () -> Unit = {},
+  onCompletePlayUpdate: () -> Unit = {},
   onSaveUpdateCheckUrl: (String) -> Unit = {},
   onToggleAutoCheckUpdates: (Boolean) -> Unit = {},
   onOpenAppUpdateLink: (AppUpdateInfo) -> Unit = {},
   onSaveDeveloperInfo: (DeveloperInfo) -> Unit = {},
   cloudSyncState: CloudSyncUiState? = null,
+  localAccountSession: LocalAccountSession = LocalAccountSession(),
   demoSessionEmail: String = "",
   onConnectGoogleAccount: () -> Unit = {},
   onBackupToCloud: () -> Unit = {},
@@ -122,6 +136,17 @@ fun SettingsScreen(
         )
       }
 
+      item {
+        WhatsAppBackgroundCard(
+          strings = strings,
+          config = uiState.whatsAppBackgroundConfig,
+          testState = uiState.whatsAppBgTestState,
+          onSaveConfig = onSaveWhatsAppBackgroundConfig,
+          onTestSend = onTestWhatsAppBackground,
+          onDismissTestState = onDismissWhatsAppBgTest,
+        )
+      }
+
       if (cloudSyncState != null) {
         item {
           CloudSyncCard(
@@ -129,6 +154,16 @@ fun SettingsScreen(
             cloudState = cloudSyncState,
             onBackupToCloud = onBackupToCloud,
             onRestoreFromCloud = onRestoreFromCloud,
+            onSignOut = onSignOut,
+          )
+        }
+      } else if (localAccountSession.isSignedIn) {
+        item {
+          LocalEmailAccountCard(
+            strings = strings,
+            displayName = localAccountSession.displayName,
+            email = localAccountSession.email,
+            onConnectGoogle = onConnectGoogleAccount,
             onSignOut = onSignOut,
           )
         }
@@ -572,10 +607,28 @@ fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
               ) {
                 countryOptions.forEach { (code, label) ->
+                  val isSelected = uiState.defaultCountryCode == code
                   FilterChip(
-                    selected = uiState.defaultCountryCode == code,
+                    selected = isSelected,
                     onClick = { onSelectCountryCode(code) },
-                    label = { Text(label) },
+                    leadingIcon =
+                      if (isSelected) {
+                        {
+                          Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                      } else null,
+                    label = {
+                      Text(
+                        text = label,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      )
+                    },
+                    colors = AppSelectionStyles.filterChipColors(),
+                    border = AppSelectionStyles.filterChipBorder(isSelected),
                     modifier = Modifier.testTag("country_code_chip_$code"),
                   )
                 }
@@ -589,13 +642,18 @@ fun SettingsScreen(
               SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 val options = listOf(AppLanguage.BENGALI to "বাংলা", AppLanguage.ENGLISH to "English")
                 options.forEachIndexed { index, (lang, label) ->
+                  val isSelected = uiState.language == lang
                   SegmentedButton(
-                    selected = uiState.language == lang,
+                    selected = isSelected,
                     onClick = { onSelectLanguage(lang) },
                     shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
+                    colors = AppSelectionStyles.segmentedButtonColors(),
                     modifier = Modifier.testTag("lang_btn_${lang.name.lowercase()}"),
                   ) {
-                    Text(label)
+                    Text(
+                      text = label,
+                      fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                    )
                   }
                 }
               }
@@ -618,7 +676,10 @@ fun SettingsScreen(
           updateCheckUrl = uiState.updateCheckUrl,
           autoCheckUpdates = uiState.autoCheckUpdates,
           updateState = uiState.appUpdateState,
+          playUpdateState = playUpdateState,
           onCheckForUpdate = onCheckForAppUpdate,
+          onStartPlayUpdate = onStartPlayUpdate,
+          onCompletePlayUpdate = onCompletePlayUpdate,
           onSaveUpdateUrl = onSaveUpdateCheckUrl,
           onToggleAutoCheck = onToggleAutoCheckUpdates,
           onOpenUpdateLink = onOpenAppUpdateLink,

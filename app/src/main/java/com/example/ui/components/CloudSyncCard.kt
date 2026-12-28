@@ -402,3 +402,106 @@ fun DemoAccountCard(
   }
 }
 
+@Composable
+fun LocalEmailAccountCard(
+  strings: AppStrings,
+  displayName: String,
+  email: String,
+  onConnectGoogle: () -> Unit,
+  onSignOut: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  ElevatedCard(
+    shape = MaterialTheme.shapes.medium,
+    modifier = modifier.fillMaxWidth().testTag("settings_email_account_card"),
+  ) {
+    Column(
+      modifier = Modifier.fillMaxWidth().padding(16.dp),
+      verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+      Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+      ) {
+        Box(
+          modifier =
+            Modifier.size(44.dp)
+              .clip(CircleShape)
+              .background(MaterialTheme.colorScheme.primaryContainer),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = AppIcons.VerifiedUser,
+            contentDescription = strings.emailAccountTitle,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(22.dp),
+          )
+        }
+
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+          Text(
+            text = displayName.ifBlank { strings.emailAccountTitle },
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+          Text(
+            text = email,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+          )
+        }
+
+        Surface(
+          shape = MaterialTheme.shapes.small,
+          color = StatusSuccess.copy(alpha = 0.14f),
+        ) {
+          Text(
+            text = strings.emailAccountBadge,
+            style = MaterialTheme.typography.labelSmall,
+            color = StatusSuccess,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+          )
+        }
+      }
+
+      Text(
+        text = strings.emailAccountSubtitle,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      Button(
+        onClick = onConnectGoogle,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("email_connect_google_btn"),
+      ) {
+        Icon(
+          imageVector = AppIcons.CloudUpload,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(strings.demoUpgradeGoogleBtn, fontWeight = FontWeight.SemiBold)
+      }
+
+      OutlinedButton(
+        onClick = onSignOut,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("email_sign_out_btn"),
+      ) {
+        Icon(
+          imageVector = AppIcons.Logout,
+          contentDescription = null,
+          modifier = Modifier.size(18.dp),
+        )
+        Spacer(modifier = Modifier.size(8.dp))
+        Text(strings.cloudSignOutBtn)
+      }
+    }
+  }
+}
+

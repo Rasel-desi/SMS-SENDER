@@ -27,8 +27,10 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,11 +60,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.automation.WebLinkSender
 import com.example.data.ContactGroupEntity
+import com.example.data.PairingNumberUtils
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.data.SimSlotFilter
@@ -74,6 +80,7 @@ import com.example.ui.screens.formatFilterTokens
 import com.example.ui.screens.parseFilterTokens
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -116,6 +123,9 @@ fun SmsForwardRuleSheet(
     targetEmail: String,
     telegramHandle: String,
     targetWebhookUrl: String,
+    webhookPairingEnabled: Boolean,
+    webhookPairingNumber: String,
+    webhookOnlyOtp: Boolean,
     senderFilter: String,
     keywordFilter: String,
     simSlotFilter: SimSlotFilter,
@@ -214,6 +224,15 @@ fun SmsForwardRuleSheet(
   }
   var targetWebhookUrl by remember(editingRule) {
     mutableStateOf(editingRule?.targetWebhookUrl.orEmpty())
+  }
+  var webhookPairingEnabled by remember(editingRule) {
+    mutableStateOf(editingRule?.webhookPairingEnabled ?: false)
+  }
+  var webhookPairingNumber by remember(editingRule) {
+    mutableStateOf(editingRule?.webhookPairingNumber.orEmpty())
+  }
+  var webhookOnlyOtp by remember(editingRule) {
+    mutableStateOf(editingRule?.webhookOnlyOtp ?: false)
   }
 
   var primaryPhoneInput by remember(editingRule) {
@@ -346,13 +365,19 @@ fun SmsForwardRuleSheet(
               errorText = null
             },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            colors = AppSelectionStyles.segmentedButtonColors(),
             modifier = Modifier.testTag("sms_rule_target_mode_single"),
           ) {
-            Text(strings.targetModeSingleLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+              text = strings.targetModeSingleLabel,
+              fontWeight = if (!useGroupTarget) FontWeight.Bold else FontWeight.Medium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
           SegmentedButton(
             selected = useGroupTarget,
-              onClick = {
+            onClick = {
               useGroupTarget = true
               if (selectedGroupId == null) {
                 val firstGroup = contactGroups.firstOrNull()
@@ -367,9 +392,15 @@ fun SmsForwardRuleSheet(
               errorText = null
             },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            colors = AppSelectionStyles.segmentedButtonColors(),
             modifier = Modifier.testTag("sms_rule_target_mode_group"),
           ) {
-            Text(strings.targetModeGroupLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+              text = strings.targetModeGroupLabel,
+              fontWeight = if (useGroupTarget) FontWeight.Bold else FontWeight.Medium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
           }
         }
       }
@@ -406,7 +437,14 @@ fun SmsForwardRuleSheet(
                     modifier = Modifier.size(16.dp),
                   )
                 },
-                label = { Text("${group.name} ($membersCount)") },
+                label = {
+                  Text(
+                    text = "${group.name} ($membersCount)",
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isSelected),
                 modifier = Modifier.testTag("sms_rule_group_chip_${group.id}"),
               )
             }
@@ -490,7 +528,14 @@ fun SmsForwardRuleSheet(
                       )
                     }
                   } else null,
-                label = { Text(account.displayName) },
+                label = {
+                  Text(
+                    text = account.displayName,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isSelected),
                 modifier = Modifier.testTag("sms_rule_recipient_chip_${account.id}"),
               )
             }
@@ -633,11 +678,12 @@ fun SmsForwardRuleSheet(
                     else strings.simSlot2
                   SimSlotFilter.WHATSAPP -> strings.incomingSourceWhatsApp
                 }
+              val isSelected = simSlotFilter == slotOption
               FilterChip(
-                selected = simSlotFilter == slotOption,
+                selected = isSelected,
                 onClick = { simSlotFilter = slotOption },
                 leadingIcon =
-                  if (simSlotFilter == slotOption) {
+                  if (isSelected) {
                     {
                       Icon(
                         imageVector = Icons.Rounded.Check,
@@ -649,10 +695,13 @@ fun SmsForwardRuleSheet(
                 label = {
                   Text(
                     text = labelText,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                   )
                 },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isSelected),
                 modifier = Modifier.testTag("sms_rule_sim_chip_${slotOption.name.lowercase()}"),
               )
             }
@@ -834,16 +883,21 @@ fun SmsForwardRuleSheet(
           ) {
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
               WhatsAppType.entries.forEachIndexed { index, type ->
+                val isSelected = appType == type
                 SegmentedButton(
-                  selected = appType == type,
+                  selected = isSelected,
                   onClick = { appType = type },
                   shape =
                     SegmentedButtonDefaults.itemShape(
                       index = index,
                       count = WhatsAppType.entries.size,
                     ),
+                  colors = AppSelectionStyles.segmentedButtonColors(),
                 ) {
-                  Text(strings.whatsAppLabel(type))
+                  Text(
+                    text = strings.whatsAppLabel(type),
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
                 }
               }
             }
@@ -865,16 +919,21 @@ fun SmsForwardRuleSheet(
       } else if (useGroupTarget && forwardToWhatsApp) {
         SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
           WhatsAppType.entries.forEachIndexed { index, type ->
+            val isSelected = appType == type
             SegmentedButton(
-              selected = appType == type,
+              selected = isSelected,
               onClick = { appType = type },
               shape =
                 SegmentedButtonDefaults.itemShape(
                   index = index,
                   count = WhatsAppType.entries.size,
                 ),
+              colors = AppSelectionStyles.segmentedButtonColors(),
             ) {
-              Text(strings.whatsAppLabel(type))
+              Text(
+                text = strings.whatsAppLabel(type),
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+              )
             }
           }
         }
@@ -1012,6 +1071,106 @@ fun SmsForwardRuleSheet(
           keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
           modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_input"),
         )
+
+        Surface(
+          shape = MaterialTheme.shapes.medium,
+          color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+          modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_pairing_card"),
+        ) {
+          Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(
+                  text = strings.webhookPairingEnableTitle,
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.Bold,
+                )
+                Text(
+                  text = strings.webhookPairingEnableDesc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = webhookPairingEnabled,
+                onCheckedChange = { enabled ->
+                  webhookPairingEnabled = enabled
+                  errorText = null
+                  if (enabled && webhookPairingNumber.isBlank()) {
+                    webhookPairingNumber = PairingNumberUtils.generateSixDigitCode()
+                  }
+                },
+                modifier = Modifier.testTag("sms_rule_webhook_pairing_switch"),
+              )
+            }
+
+            if (webhookPairingEnabled) {
+              OutlinedTextField(
+                value = webhookPairingNumber,
+                onValueChange = {
+                  webhookPairingNumber = it
+                  errorText = null
+                },
+                label = { Text(strings.webhookPairingNumberLabel) },
+                placeholder = { Text(strings.webhookPairingNumberHint) },
+                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                trailingIcon = {
+                  IconButton(
+                    onClick = {
+                      webhookPairingNumber = PairingNumberUtils.generateSixDigitCode()
+                      errorText = null
+                    },
+                    modifier = Modifier.testTag("sms_rule_generate_pairing_btn"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Refresh,
+                      contentDescription = strings.webhookPairingGenerateBtn,
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                },
+                supportingText = { Text(strings.webhookPairingHelperNote) },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                  fontFamily = FontFamily.Monospace,
+                  fontWeight = FontWeight.Bold,
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("sms_rule_webhook_pairing_number_input"),
+              )
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                Text(
+                  text = strings.webhookOnlyOtpTitle,
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                  text = strings.webhookOnlyOtpDesc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              Switch(
+                checked = webhookOnlyOtp,
+                onCheckedChange = { webhookOnlyOtp = it },
+                modifier = Modifier.testTag("sms_rule_webhook_only_otp_switch"),
+              )
+            }
+          }
+        }
       }
 
       FilterTokenBuilderSection(
@@ -1152,7 +1311,16 @@ fun SmsForwardRuleSheet(
 
             val hasValidEmail =
               targetEmail.trim().let { it.contains("@") && it.contains(".") }
-            val hasValidWebhook = WebUrlUtils.isValid(targetWebhookUrl)
+            val cleanRulePairing = PairingNumberUtils.sanitize(webhookPairingNumber)
+            val resolvedWebhookForCheck =
+              WebLinkSender.resolveTargetUrl(
+                rawUrl = targetWebhookUrl,
+                pairingCode = if (webhookPairingEnabled) cleanRulePairing.ifBlank { "123456" } else "",
+                profileName = ruleName,
+              )
+            val hasValidWebhook = WebUrlUtils.isValid(resolvedWebhookForCheck)
+            val hasValidRulePairing =
+              !webhookPairingEnabled || PairingNumberUtils.isValid(cleanRulePairing)
 
             val missingChannelName: String? =
               when {
@@ -1187,6 +1355,9 @@ fun SmsForwardRuleSheet(
               }
               !useGroupTarget && forwardViaWebhook && !hasValidWebhook -> {
                 errorText = strings.validationMissingWebhook
+              }
+              !useGroupTarget && forwardViaWebhook && !hasValidRulePairing -> {
+                errorText = strings.webhookPairingInvalidError
               }
               else -> {
                 val primaryPhone =
@@ -1231,6 +1402,9 @@ fun SmsForwardRuleSheet(
                   if (!useGroupTarget && forwardViaEmail) targetEmail else "",
                   if (!useGroupTarget && forwardViaTelegram) telegramHandle else "",
                   if (!useGroupTarget && forwardViaWebhook) WebUrlUtils.normalize(targetWebhookUrl) else "",
+                  if (!useGroupTarget && forwardViaWebhook) webhookPairingEnabled else false,
+                  if (!useGroupTarget && forwardViaWebhook && webhookPairingEnabled) cleanRulePairing else "",
+                  if (forwardViaWebhook) webhookOnlyOtp else false,
                   finalSenderFilter,
                   finalKeywordFilter,
                   simSlotFilter,
@@ -1276,8 +1450,11 @@ private fun ChannelToggleChip(
       Text(
         text = if (ready) label else "$label •",
         style = MaterialTheme.typography.labelMedium,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
       )
     },
+    colors = AppSelectionStyles.filterChipColors(),
+    border = AppSelectionStyles.filterChipBorder(selected),
     modifier = Modifier.testTag(testTag),
   )
 }
@@ -1350,7 +1527,7 @@ private fun FilterTokenBuilderSection(
             InputChip(
               selected = true,
               onClick = { onRemoveToken(token) },
-              label = { Text(token) },
+              label = { Text(token, fontWeight = FontWeight.SemiBold) },
               trailingIcon = {
                 Icon(
                   imageVector = Icons.Rounded.Close,
@@ -1358,6 +1535,8 @@ private fun FilterTokenBuilderSection(
                   modifier = Modifier.size(16.dp),
                 )
               },
+              colors = AppSelectionStyles.inputChipColors(),
+              border = AppSelectionStyles.inputChipBorder(true),
             )
           }
         }

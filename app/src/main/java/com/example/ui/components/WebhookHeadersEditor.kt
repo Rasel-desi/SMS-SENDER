@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.automation.WebLinkSender
+import com.example.data.PairingNumberUtils
 import com.example.data.SimSlotFilter
 import com.example.data.WebUrlUtils
 import com.example.data.WebhookEndpointEntity
@@ -58,6 +60,7 @@ import com.example.data.WebhookHeaderCodec
 import com.example.data.WebhookHeaderEntry
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusWarning
 
@@ -265,6 +268,7 @@ fun WebhookHeadersEditor(
 fun WebhookEndpointEditorSheet(
   strings: AppStrings,
   editingEndpoint: WebhookEndpointEntity?,
+  globalPairingNumber: String = "",
   onDismiss: () -> Unit,
   onSave: (
     existingId: Long,
@@ -276,6 +280,9 @@ fun WebhookEndpointEditorSheet(
     customHeadersRaw: String,
     customJsonTemplate: String,
     useGlobalHeaders: Boolean,
+    pairingEnabled: Boolean,
+    pairingNumber: String,
+    onlyOtpMessages: Boolean,
     isEnabled: Boolean,
     existingForwardedCount: Int,
     existingLastStatusCode: Int,
@@ -288,6 +295,15 @@ fun WebhookEndpointEditorSheet(
 
   var name by remember(editingEndpoint) { mutableStateOf(editingEndpoint?.name.orEmpty()) }
   var url by remember(editingEndpoint) { mutableStateOf(editingEndpoint?.url.orEmpty()) }
+  var pairingEnabled by remember(editingEndpoint) {
+    mutableStateOf(editingEndpoint?.pairingEnabled ?: false)
+  }
+  var pairingNumber by remember(editingEndpoint) {
+    mutableStateOf(editingEndpoint?.pairingNumber.orEmpty())
+  }
+  var onlyOtpMessages by remember(editingEndpoint) {
+    mutableStateOf(editingEndpoint?.onlyOtpMessages ?: false)
+  }
   var simSlotFilter by remember(editingEndpoint) {
     mutableStateOf(editingEndpoint?.simSlotFilter ?: SimSlotFilter.ALL)
   }
@@ -310,10 +326,27 @@ fun WebhookEndpointEditorSheet(
     mutableStateOf(!editingEndpoint?.customJsonTemplate.isNullOrBlank())
   }
   var showUrlError by remember { mutableStateOf(false) }
+  var showPairingError by remember { mutableStateOf(false) }
 
+  val cleanPairingNumber = remember(pairingNumber) { PairingNumberUtils.sanitize(pairingNumber) }
+  val isPairingValid =
+    remember(pairingEnabled, cleanPairingNumber, globalPairingNumber) {
+      !pairingEnabled ||
+        PairingNumberUtils.isValid(cleanPairingNumber) ||
+        (cleanPairingNumber.isBlank() && globalPairingNumber.isNotBlank())
+    }
   val normalizedUrl = remember(url) { WebUrlUtils.normalize(url) }
-  val isUrlValid = remember(normalizedUrl) { WebUrlUtils.isValid(normalizedUrl) }
-  val isPlainHttp = remember(normalizedUrl) { normalizedUrl.startsWith("http://", ignoreCase = true) }
+  val resolvedUrlForValidation =
+    remember(url, pairingEnabled, cleanPairingNumber, globalPairingNumber) {
+      val sampleCode =
+        if (pairingEnabled) cleanPairingNumber.ifBlank { globalPairingNumber.ifBlank { "123456" } }
+        else globalPairingNumber
+      WebLinkSender.resolveTargetUrl(rawUrl = url, pairingCode = sampleCode, profileName = name)
+    }
+  val isUrlValid = remember(resolvedUrlForValidation) { WebUrlUtils.isValid(resolvedUrlForValidation) }
+  val isPlainHttp = remember(resolvedUrlForValidation) {
+    resolvedUrlForValidation.startsWith("http://", ignoreCase = true)
+  }
   val isTemplateValid = remember(customJsonTemplate) {
     WebLinkSender.validateTemplate(customJsonTemplate)
   }
@@ -408,6 +441,135 @@ fun WebhookEndpointEditorSheet(
 
       HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
+      // OTP Pairing System & Pairing Number Field
+      Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        border =
+          BorderStroke(
+            1.dp,
+            if (pairingEnabled) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            else MaterialTheme.colorScheme.outlineVariant,
+          ),
+        modifier = Modifier.fillMaxWidth().testTag("endpoint_editor_pairing_section"),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(14.dp),
+          verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = strings.webhookEndpointPairingTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+              )
+              Text(
+                text = strings.webhookEndpointPairingDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = pairingEnabled,
+              onCheckedChange = { enabled ->
+                pairingEnabled = enabled
+                showPairingError = false
+                if (enabled && pairingNumber.isBlank() && globalPairingNumber.isBlank()) {
+                  pairingNumber = PairingNumberUtils.generateSixDigitCode()
+                }
+              },
+              modifier = Modifier.testTag("endpoint_editor_pairing_switch"),
+            )
+          }
+
+          AnimatedVisibility(visible = pairingEnabled) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              OutlinedTextField(
+                value = pairingNumber,
+                onValueChange = {
+                  pairingNumber = it
+                  showPairingError = false
+                },
+                label = { Text(strings.webhookPairingNumberLabel) },
+                placeholder = {
+                  Text(
+                    if (globalPairingNumber.isNotBlank()) {
+                      String.format(
+                        strings.webhookEndpointPairingFallbackHintFormat,
+                        globalPairingNumber,
+                      )
+                    } else {
+                      strings.webhookPairingNumberHint
+                    }
+                  )
+                },
+                leadingIcon = { Icon(Icons.Rounded.Lock, contentDescription = null) },
+                trailingIcon = {
+                  IconButton(
+                    onClick = {
+                      pairingNumber = PairingNumberUtils.generateSixDigitCode()
+                      showPairingError = false
+                    },
+                    modifier = Modifier.testTag("endpoint_editor_generate_pairing_btn"),
+                  ) {
+                    Icon(
+                      imageVector = Icons.Rounded.Refresh,
+                      contentDescription = strings.webhookPairingGenerateBtn,
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
+                },
+                isError = showPairingError || (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber)),
+                supportingText = {
+                  if (showPairingError || (pairingNumber.isNotBlank() && !PairingNumberUtils.isValid(cleanPairingNumber))) {
+                    Text(strings.webhookPairingInvalidError, color = StatusError)
+                  } else {
+                    Text(strings.webhookPairingHelperNote)
+                  }
+                },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                  fontFamily = FontFamily.Monospace,
+                  fontWeight = FontWeight.Bold,
+                ),
+                modifier = Modifier.fillMaxWidth().testTag("endpoint_editor_pairing_number_input"),
+              )
+            }
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+              Text(
+                text = strings.webhookOnlyOtpTitle,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+              )
+              Text(
+                text = strings.webhookOnlyOtpDesc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+            Switch(
+              checked = onlyOtpMessages,
+              onCheckedChange = { onlyOtpMessages = it },
+              modifier = Modifier.testTag("endpoint_editor_only_otp_switch"),
+            )
+          }
+        }
+      }
+
+      HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
           text = strings.webhookFiltersOptionalTitle,
@@ -420,10 +582,18 @@ fun WebhookEndpointEditorSheet(
           verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
           SimSlotFilter.entries.forEach { slot ->
+            val isSelected = simSlotFilter == slot
             FilterChip(
-              selected = simSlotFilter == slot,
+              selected = isSelected,
               onClick = { simSlotFilter = slot },
-              label = { Text(strings.simSlotFilterLabel(slot)) },
+              label = {
+                Text(
+                  text = strings.simSlotFilterLabel(slot),
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(isSelected),
               modifier = Modifier.testTag("endpoint_editor_sim_${slot.name.lowercase()}"),
             )
           }
@@ -540,6 +710,10 @@ fun WebhookEndpointEditorSheet(
               showUrlError = true
               return@OutlinedButton
             }
+            if (!isPairingValid) {
+              showPairingError = true
+              return@OutlinedButton
+            }
             val serializedHeaders = WebhookHeaderCodec.serializeLines(headersList)
             onTestDraft(
               WebhookEndpointEntity(
@@ -553,6 +727,9 @@ fun WebhookEndpointEditorSheet(
                 customHeadersRaw = serializedHeaders,
                 customJsonTemplate = customJsonTemplate.trim(),
                 useGlobalHeaders = useGlobalHeaders,
+                pairingEnabled = pairingEnabled,
+                pairingNumber = cleanPairingNumber,
+                onlyOtpMessages = onlyOtpMessages,
               )
             )
           },
@@ -567,6 +744,10 @@ fun WebhookEndpointEditorSheet(
               showUrlError = true
               return@Button
             }
+            if (!isPairingValid) {
+              showPairingError = true
+              return@Button
+            }
             val serializedHeaders = WebhookHeaderCodec.serializeLines(headersList)
             onSave(
               editingEndpoint?.id ?: 0L,
@@ -578,6 +759,9 @@ fun WebhookEndpointEditorSheet(
               serializedHeaders,
               customJsonTemplate,
               useGlobalHeaders,
+              pairingEnabled,
+              cleanPairingNumber,
+              onlyOtpMessages,
               editingEndpoint?.isEnabled ?: true,
               editingEndpoint?.forwardedCount ?: 0,
               editingEndpoint?.lastStatusCode ?: 0,

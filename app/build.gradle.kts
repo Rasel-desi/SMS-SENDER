@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.bartaauto.rskmqt"
     minSdk = 24
     targetSdk = 36
-    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 8
-    versionName = providers.gradleProperty("appVersionName").orNull ?: "1.7"
+    versionCode = providers.gradleProperty("appVersionCode").orNull?.toIntOrNull() ?: 12
+    versionName = providers.gradleProperty("appVersionName").orNull ?: "2.1"
     buildConfigField(
       "String",
       "DEFAULT_UPDATE_URL",
@@ -120,7 +120,9 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   // implementation(libs.coil.compose)
   // implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // implementation(libs.firebase.ai)
+  implementation(libs.play.app.update)
+  implementation(libs.play.app.update.ktx)
   // Uncomment to use Firestore:
   implementation(libs.firebase.firestore)
 

@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.DateRange
@@ -68,6 +69,7 @@ import com.example.data.MessageLogEntity
 import com.example.data.PhoneUtils
 import com.example.ui.MainUiState
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import java.text.SimpleDateFormat
@@ -393,22 +395,76 @@ fun LogsScreen(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+          val isAll = selectedFilter == LogFilter.ALL
           FilterChip(
-            selected = selectedFilter == LogFilter.ALL,
+            selected = isAll,
             onClick = { selectedFilter = LogFilter.ALL },
-            label = { Text("${strings.filterAll} ($totalCount)") },
+            leadingIcon =
+              if (isAll) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.filterAll} ($totalCount)",
+                fontWeight = if (isAll) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isAll),
             modifier = Modifier.testTag("log_filter_all"),
           )
+          val isSuccess = selectedFilter == LogFilter.SUCCESS
           FilterChip(
-            selected = selectedFilter == LogFilter.SUCCESS,
+            selected = isSuccess,
             onClick = { selectedFilter = LogFilter.SUCCESS },
-            label = { Text("${strings.logsFilterSuccess} ($successCount)") },
+            leadingIcon =
+              if (isSuccess) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.logsFilterSuccess} ($successCount)",
+                fontWeight = if (isSuccess) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isSuccess),
             modifier = Modifier.testTag("log_filter_success"),
           )
+          val isFailed = selectedFilter == LogFilter.FAILED
           FilterChip(
-            selected = selectedFilter == LogFilter.FAILED,
+            selected = isFailed,
             onClick = { selectedFilter = LogFilter.FAILED },
-            label = { Text("${strings.logsFilterFailed} ($failedCount)") },
+            leadingIcon =
+              if (isFailed) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.logsFilterFailed} ($failedCount)",
+                fontWeight = if (isFailed) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isFailed),
             modifier = Modifier.testTag("log_filter_failed"),
           )
         }
@@ -546,6 +602,7 @@ private fun MessageLogCard(
   val statusColor =
     when (log.status) {
       LogStatus.AUTO_SENT,
+      LogStatus.WHATSAPP_API_SENT,
       LogStatus.SMS_FORWARDED,
       LogStatus.SMS_SENT,
       LogStatus.WEBHOOK_SENT -> StatusSuccess
@@ -558,6 +615,7 @@ private fun MessageLogCard(
   val statusIcon =
     when (log.status) {
       LogStatus.AUTO_SENT,
+      LogStatus.WHATSAPP_API_SENT,
       LogStatus.SMS_FORWARDED,
       LogStatus.SMS_SENT,
       LogStatus.WEBHOOK_SENT -> Icons.Rounded.CheckCircle

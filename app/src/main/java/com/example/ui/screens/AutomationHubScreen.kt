@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.ExtensionProfileEntity
@@ -21,6 +22,7 @@ import com.example.data.ScheduledMessageEntity
 import com.example.data.SmsForwardRuleEntity
 import com.example.ui.MainUiState
 import com.example.ui.ScheduleFilter
+import com.example.ui.theme.AppSelectionStyles
 
 @Composable
 fun AutomationHubScreen(
@@ -76,18 +78,26 @@ fun AutomationHubScreen(
         selected = selectedMode == 0,
         onClick = { onSelectMode(0) },
         shape = SegmentedButtonDefaults.itemShape(index = 0, count = 3),
+        colors = AppSelectionStyles.segmentedButtonColors(),
         modifier = Modifier.testTag("automate_tab_sms"),
       ) {
-        Text(strings.tabSmsForward, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+          text = strings.tabSmsForward,
+          fontWeight = if (selectedMode == 0) FontWeight.Bold else FontWeight.Medium,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
       SegmentedButton(
         selected = selectedMode == 2,
         onClick = { onSelectMode(2) },
         shape = SegmentedButtonDefaults.itemShape(index = 1, count = 3),
+        colors = AppSelectionStyles.segmentedButtonColors(),
         modifier = Modifier.testTag("automate_tab_profiles"),
       ) {
         Text(
-          "${strings.tabExtensionProfiles} (${uiState.extensionProfiles.size})",
+          text = "${strings.tabExtensionProfiles} (${uiState.extensionProfiles.size})",
+          fontWeight = if (selectedMode == 2) FontWeight.Bold else FontWeight.Medium,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -96,10 +106,12 @@ fun AutomationHubScreen(
         selected = selectedMode == 1,
         onClick = { onSelectMode(1) },
         shape = SegmentedButtonDefaults.itemShape(index = 2, count = 3),
+        colors = AppSelectionStyles.segmentedButtonColors(),
         modifier = Modifier.testTag("automate_tab_schedules"),
       ) {
         Text(
-          "${strings.tabSchedules} (${uiState.schedules.size})",
+          text = "${strings.tabSchedules} (${uiState.schedules.size})",
+          fontWeight = if (selectedMode == 1) FontWeight.Bold else FontWeight.Medium,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )

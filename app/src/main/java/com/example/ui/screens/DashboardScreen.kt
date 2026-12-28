@@ -38,12 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.automation.PlayInAppUpdateUiState
 import com.example.data.AppThemeMode
-import com.example.data.AppUpdateInfo
 import com.example.data.AppUpdateState
 import com.example.data.IncomingSmsEntity
 import com.example.data.ScheduledMessageEntity
 import com.example.ui.MainUiState
+import com.example.ui.components.DashboardPlayUpdateBanner
 import com.example.ui.components.DashboardReadinessInspect
 import com.example.ui.components.DashboardUpdateAvailableBanner
 import com.example.ui.components.DualBentoFeatureRow
@@ -73,9 +74,12 @@ fun DashboardScreen(
   onAddAccount: () -> Unit,
   onSendScheduleNow: (ScheduledMessageEntity) -> Unit,
   onForwardSmsNow: (IncomingSmsEntity) -> Unit,
-  onOpenAppUpdateLink: (AppUpdateInfo) -> Unit = {},
+  playUpdateState: PlayInAppUpdateUiState = PlayInAppUpdateUiState.Idle,
+  onStartPlayUpdate: () -> Unit = {},
+  onCompletePlayUpdate: () -> Unit = {},
+  onOpenUpdateCenter: () -> Unit = {},
+  onOpenQuickTestSend: () -> Unit = {},
   onOpenDemoTest: () -> Unit = {},
-  onOpenAiAssistant: () -> Unit = {},
   modifier: Modifier = Modifier,
 ) {
   val strings = uiState.strings
@@ -103,22 +107,38 @@ fun DashboardScreen(
         )
       }
 
-      val availableUpdate = (uiState.appUpdateState as? AppUpdateState.UpdateAvailable)?.info
-      if (availableUpdate != null) {
+      val hasPlayBanner =
+        playUpdateState is PlayInAppUpdateUiState.Available ||
+          playUpdateState is PlayInAppUpdateUiState.Downloading ||
+          playUpdateState is PlayInAppUpdateUiState.Downloaded ||
+          playUpdateState is PlayInAppUpdateUiState.Installing
+      if (hasPlayBanner) {
         item {
-          DashboardUpdateAvailableBanner(
+          DashboardPlayUpdateBanner(
             strings = strings,
-            updateInfo = availableUpdate,
-            onUpdateNow = { onOpenAppUpdateLink(availableUpdate) },
+            playUpdateState = playUpdateState,
+            onStartPlayUpdate = onStartPlayUpdate,
+            onCompletePlayUpdate = onCompletePlayUpdate,
           )
         }
       }
 
-      // Asymmetric Bento Row: Gemini AI Assistant + Live Demo Test side-by-side
+      val availableUpdate = (uiState.appUpdateState as? AppUpdateState.UpdateAvailable)?.info
+      if (availableUpdate != null && !hasPlayBanner) {
+        item {
+          DashboardUpdateAvailableBanner(
+            strings = strings,
+            updateInfo = availableUpdate,
+            onUpdateNow = onOpenUpdateCenter,
+          )
+        }
+      }
+
+      // Bento Row: Quick Live Test Send + Automation Demo Test side-by-side
       item {
         DualBentoFeatureRow(
           uiState = uiState,
-          onOpenAiAssistant = onOpenAiAssistant,
+          onOpenQuickTestSend = onOpenQuickTestSend,
           onOpenDemoTest = onOpenDemoTest,
         )
       }

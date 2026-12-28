@@ -35,10 +35,10 @@ object AppUpdateManager {
   val SAMPLE_UPDATE_JSON: String =
     """
     {
-      "versionCode": 9,
-      "versionName": "1.8",
-      "updateUrl": "https://example.com/releases/sms-sender-v1.8.apk",
-      "changelog": "New features, performance improvements, and bug fixes.",
+      "versionCode": 13,
+      "versionName": "2.2",
+      "updateUrl": "https://example.com/releases/sms-sender-v2.2.apk",
+      "changelog": "High-contrast selection styling for SIM, SMS filters, tabs, and navigation.",
       "mandatory": false
     }
     """

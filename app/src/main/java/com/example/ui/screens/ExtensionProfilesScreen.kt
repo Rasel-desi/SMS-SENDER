@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Delete
@@ -47,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -69,6 +71,7 @@ import com.example.automation.SmsForwarder
 import com.example.data.ExtensionProfileEntity
 import com.example.ui.MainUiState
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 
@@ -240,10 +243,28 @@ fun ExtensionProfilesScreen(
                     2 to strings.simSlot2,
                     SimSlotResolver.SOURCE_WHATSAPP to strings.incomingSourceWhatsApp,
                   ).forEach { (slot, label) ->
+                    val isSelected = sampleSimSlot == slot
                     FilterChip(
-                      selected = sampleSimSlot == slot,
+                      selected = isSelected,
                       onClick = { sampleSimSlot = slot },
-                      label = { Text(label) },
+                      leadingIcon =
+                        if (isSelected) {
+                          {
+                            Icon(
+                              imageVector = Icons.Rounded.Check,
+                              contentDescription = null,
+                              modifier = Modifier.size(16.dp),
+                            )
+                          }
+                        } else null,
+                      label = {
+                        Text(
+                          text = label,
+                          fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        )
+                      },
+                      colors = AppSelectionStyles.filterChipColors(),
+                      border = AppSelectionStyles.filterChipBorder(isSelected),
                     )
                   }
                 }
@@ -456,7 +477,8 @@ private fun ExtensionProfileCard(
             shape = RoundedCornerShape(10.dp),
             color = MaterialTheme.colorScheme.primaryContainer,
             modifier =
-              Modifier.clip(RoundedCornerShape(10.dp))
+              Modifier.minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onCopyPairingCode)
                 .testTag("ext_copy_code_${profile.id}"),
           ) {

@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -36,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.automation.SmsForwarder
@@ -45,6 +47,7 @@ import com.example.data.RecipientEntity
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
 
@@ -151,21 +154,55 @@ fun GroupSendSheet(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
       ) {
+        val isPreferredSelected = channelOverride == null
         FilterChip(
-          selected = channelOverride == null,
+          selected = isPreferredSelected,
           onClick = { channelOverride = null },
-          label = { Text(strings.groupChannelModePreferred) },
+          leadingIcon =
+            if (isPreferredSelected) {
+              {
+                Icon(
+                  imageVector = Icons.Rounded.Check,
+                  contentDescription = null,
+                  modifier = Modifier.size(16.dp),
+                )
+              }
+            } else null,
+          label = {
+            Text(
+              text = strings.groupChannelModePreferred,
+              fontWeight = if (isPreferredSelected) FontWeight.Bold else FontWeight.Medium,
+            )
+          },
+          colors = AppSelectionStyles.filterChipColors(),
+          border = AppSelectionStyles.filterChipBorder(isPreferredSelected),
           modifier = Modifier.testTag("group_send_channel_preferred"),
         )
         ForwardChannel.entries.forEach { ch ->
           val ready = readiness.isChannelReady(ch)
+          val isSelected = channelOverride == ch
           FilterChip(
-            selected = channelOverride == ch,
+            selected = isSelected,
             onClick = { channelOverride = ch },
+            leadingIcon =
+              if (isSelected) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
             label = {
               val label = strings.forwardChannelLabel(ch)
-              Text(if (ready) label else "$label •")
+              Text(
+                text = if (ready) label else "$label •",
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+              )
             },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isSelected),
             modifier = Modifier.testTag("group_send_channel_${ch.name.lowercase()}"),
           )
         }

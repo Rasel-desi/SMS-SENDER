@@ -41,6 +41,7 @@ enum class ScheduleStatus {
 enum class LogStatus {
   TRIGGERED,
   AUTO_SENT,
+  WHATSAPP_API_SENT,
   OPENED_CHAT,
   SMS_FORWARDED,
   SMS_SENT,
@@ -73,12 +74,33 @@ data class WebhookRequestConfig(
   val secretToken: String = "",
   val customHeadersRaw: String = "",
   val customJsonTemplate: String = "",
+  val pairingEnabled: Boolean = false,
+  val defaultPairingNumber: String = "",
 ) {
+  val effectivePairingNumber: String
+    get() = if (pairingEnabled) PairingNumberUtils.sanitize(defaultPairingNumber) else ""
+
   val hasCustomConfig: Boolean
     get() =
       secretToken.isNotBlank() ||
         customHeadersRaw.isNotBlank() ||
-        customJsonTemplate.isNotBlank()
+        customJsonTemplate.isNotBlank() ||
+        (pairingEnabled && defaultPairingNumber.isNotBlank())
+}
+
+object PairingNumberUtils {
+  private val VALID_PAIRING_REGEX = Regex("""^[A-Za-z0-9_\-.]{2,40}$""")
+  private val secureRandom = java.security.SecureRandom()
+
+  fun sanitize(raw: String): String =
+    raw.replace("\r", "").replace("\n", "").trim().take(40)
+
+  fun isValid(raw: String): Boolean {
+    val clean = sanitize(raw)
+    return clean.isNotEmpty() && VALID_PAIRING_REGEX.matches(clean)
+  }
+
+  fun generateSixDigitCode(): String = (100_000 + secureRandom.nextInt(900_000)).toString()
 }
 
 data class WebhookHeaderEntry(
@@ -158,6 +180,50 @@ sealed interface WebhookTestState {
     val detail: String,
     val testedAtMillis: Long = System.currentTimeMillis(),
   ) : WebhookTestState
+}
+
+enum class WhatsAppBackgroundProvider {
+  META_CLOUD_API,
+  CUSTOM_GATEWAY,
+}
+
+data class WhatsAppBackgroundConfig(
+  val enabled: Boolean = false,
+  val provider: WhatsAppBackgroundProvider = WhatsAppBackgroundProvider.META_CLOUD_API,
+  val phoneNumberId: String = "",
+  val accessToken: String = "",
+  val apiVersion: String = "v21.0",
+  val customGatewayUrl: String = "",
+  val customAuthHeader: String = "Authorization",
+) {
+  val isConfigured: Boolean
+    get() =
+      when (provider) {
+        WhatsAppBackgroundProvider.META_CLOUD_API ->
+          phoneNumberId.trim().isNotEmpty() && accessToken.trim().isNotEmpty()
+        WhatsAppBackgroundProvider.CUSTOM_GATEWAY ->
+          WebUrlUtils.isValid(customGatewayUrl)
+      }
+
+  val isActiveAndReady: Boolean
+    get() = enabled && isConfigured
+}
+
+sealed interface WhatsAppBgTestState {
+  data object Idle : WhatsAppBgTestState
+
+  data object Sending : WhatsAppBgTestState
+
+  data class Result(
+    val recipientPhone: String,
+    val success: Boolean,
+    val statusCode: Int,
+    val messageId: String,
+    val deliveryStatus: String,
+    val latencyMs: Long,
+    val detail: String,
+    val testedAtMillis: Long = System.currentTimeMillis(),
+  ) : WhatsAppBgTestState
 }
 
 enum class AppThemeMode {

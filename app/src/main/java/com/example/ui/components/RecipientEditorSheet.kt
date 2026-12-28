@@ -38,6 +38,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -49,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.data.ContactGroupEntity
@@ -58,6 +60,7 @@ import com.example.data.WebUrlUtils
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -247,10 +250,29 @@ fun RecipientEditorSheet(
       ) {
         listOf("880" to "BD +880", "91" to "IN +91", "1" to "US +1", "966" to "SA +966")
           .forEach { (code, label) ->
+            val isSelected = countryCode == code
             FilterChip(
-              selected = countryCode == code,
+              selected = isSelected,
               onClick = { countryCode = code },
-              label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+              leadingIcon =
+                if (isSelected) {
+                  {
+                    Icon(
+                      imageVector = Icons.Rounded.Check,
+                      contentDescription = null,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  }
+                } else null,
+              label = {
+                Text(
+                  text = label,
+                  style = MaterialTheme.typography.labelMedium,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(isSelected),
             )
           }
       }
@@ -337,10 +359,22 @@ fun RecipientEditorSheet(
                   RadioButton(
                     selected = selected,
                     onClick = null,
+                    colors =
+                      RadioButtonDefaults.colors(
+                        selectedColor = MaterialTheme.colorScheme.onPrimary,
+                        unselectedColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                      ),
                     modifier = Modifier.size(18.dp),
                   )
                 },
-                label = { Text(strings.forwardChannelLabel(quickPlatform)) },
+                label = {
+                  Text(
+                    text = strings.forwardChannelLabel(quickPlatform),
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(selected),
                 modifier =
                   Modifier.testTag("recipient_quick_platform_${quickPlatform.name.lowercase()}"),
               )
@@ -440,7 +474,14 @@ fun RecipientEditorSheet(
                     modifier = Modifier.size(16.dp),
                   )
                 },
-                label = { Text(group.name) },
+                label = {
+                  Text(
+                    text = group.name,
+                    fontWeight = if (isMember) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isMember),
                 modifier = Modifier.testTag("recipient_group_chip_${group.id}"),
               )
             }

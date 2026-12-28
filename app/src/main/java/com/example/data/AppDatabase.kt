@@ -66,8 +66,9 @@ class Converters {
       PendingWebhookRetryEntity::class,
       ExtensionProfileEntity::class,
       WebhookEndpointEntity::class,
+      LocalAccountEntity::class,
     ],
-  version = 12,
+  version = 15,
   exportSchema = false,
 )
 @TypeConverters(Converters::class)
@@ -89,6 +90,8 @@ abstract class AppDatabase : RoomDatabase() {
   abstract fun extensionProfileDao(): ExtensionProfileDao
 
   abstract fun webhookEndpointDao(): WebhookEndpointDao
+
+  abstract fun localAccountDao(): LocalAccountDao
 
   companion object {
     @Volatile private var INSTANCE: AppDatabase? = null
@@ -401,6 +404,66 @@ abstract class AppDatabase : RoomDatabase() {
         }
       }
 
+    internal val MIGRATION_12_13 =
+      object : Migration(12, 13) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE `webhook_endpoints` ADD COLUMN `pairingEnabled` INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE `webhook_endpoints` ADD COLUMN `pairingNumber` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `webhook_endpoints` ADD COLUMN `onlyOtpMessages` INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE `sms_forward_rules` ADD COLUMN `webhookPairingEnabled` INTEGER NOT NULL DEFAULT 0"
+          )
+          db.execSQL(
+            "ALTER TABLE `sms_forward_rules` ADD COLUMN `webhookPairingNumber` TEXT NOT NULL DEFAULT ''"
+          )
+          db.execSQL(
+            "ALTER TABLE `sms_forward_rules` ADD COLUMN `webhookOnlyOtp` INTEGER NOT NULL DEFAULT 0"
+          )
+        }
+      }
+
+    internal val MIGRATION_13_14 =
+      object : Migration(13, 14) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            """
+            CREATE TABLE IF NOT EXISTS `local_accounts` (
+              `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+              `emailNormalized` TEXT NOT NULL,
+              `displayName` TEXT NOT NULL,
+              `passwordHash` TEXT NOT NULL,
+              `passwordSalt` TEXT NOT NULL,
+              `recoveryQuestionIndex` INTEGER NOT NULL,
+              `recoveryAnswerHash` TEXT NOT NULL,
+              `recoveryAnswerSalt` TEXT NOT NULL,
+              `failedAttempts` INTEGER NOT NULL,
+              `lockedUntilMillis` INTEGER NOT NULL,
+              `createdAt` INTEGER NOT NULL,
+              `updatedAt` INTEGER NOT NULL
+            )
+            """.trimIndent()
+          )
+          db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_local_accounts_emailNormalized` ON `local_accounts` (`emailNormalized`)"
+          )
+        }
+      }
+
+    internal val MIGRATION_14_15 =
+      object : Migration(14, 15) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+          db.execSQL(
+            "ALTER TABLE `scheduled_messages` ADD COLUMN `channelsCsv` TEXT NOT NULL DEFAULT ''"
+          )
+        }
+      }
+
     fun getInstance(context: Context): AppDatabase {
       val safeContext = context.applicationContext ?: context
       return INSTANCE
@@ -423,6 +486,9 @@ abstract class AppDatabase : RoomDatabase() {
                 MIGRATION_9_10,
                 MIGRATION_10_11,
                 MIGRATION_11_12,
+                MIGRATION_12_13,
+                MIGRATION_13_14,
+                MIGRATION_14_15,
               )
               .fallbackToDestructiveMigration(dropAllTables = true)
               .fallbackToDestructiveMigrationOnDowngrade(dropAllTables = true)

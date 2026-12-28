@@ -61,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,10 +73,13 @@ import com.example.data.RepeatMode
 import com.example.data.ScheduledMessageEntity
 import com.example.data.SimSlotFilter
 import com.example.data.WebUrlUtils
+import com.example.data.WhatsAppBackgroundConfig
 import com.example.data.WhatsAppType
 import com.example.ui.SystemReadiness
 import com.example.ui.strings.AppStrings
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
+import com.example.ui.theme.StatusSuccess
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -90,6 +94,8 @@ fun ScheduleEditorSheet(
   preselectedRecipient: RecipientEntity?,
   editingSchedule: ScheduledMessageEntity?,
   readiness: SystemReadiness = SystemReadiness(),
+  whatsAppBgConfig: WhatsAppBackgroundConfig = WhatsAppBackgroundConfig(),
+  onOpenWhatsAppBgSettings: () -> Unit = {},
   onRequestSimPermission: () -> Unit = {},
   onRequestNotificationAccess: () -> Unit = {},
   onDismiss: () -> Unit,
@@ -99,7 +105,7 @@ fun ScheduleEditorSheet(
     rawPhone: String,
     countryCode: String,
     appType: WhatsAppType,
-    channel: ForwardChannel,
+    channels: List<ForwardChannel>,
     targetEmail: String,
     targetWebhookUrl: String,
     simSlotFilter: SimSlotFilter,
@@ -115,7 +121,7 @@ fun ScheduleEditorSheet(
     rawPhone: String,
     countryCode: String,
     appType: WhatsAppType,
-    channel: ForwardChannel,
+    channels: List<ForwardChannel>,
     targetEmail: String,
     targetWebhookUrl: String,
     messageText: String,
@@ -156,13 +162,16 @@ fun ScheduleEditorSheet(
       editingSchedule?.appType ?: preselectedRecipient?.appType ?: WhatsAppType.WHATSAPP
     )
   }
-  var channel by remember(editingSchedule, preselectedRecipient) {
-    mutableStateOf(
-      editingSchedule?.channel
-        ?: preselectedRecipient?.preferredPlatform
-        ?: ForwardChannel.WHATSAPP
-    )
+  var selectedChannels by remember(editingSchedule, preselectedRecipient) {
+    val initial =
+      editingSchedule?.resolvedChannels()?.toSet()
+        ?: preselectedRecipient?.preferredPlatform?.let { setOf(it) }
+        ?: setOf(ForwardChannel.WHATSAPP)
+    mutableStateOf(initial)
   }
+  val orderedChannels =
+    remember(selectedChannels) { ForwardChannel.entries.filter { it in selectedChannels } }
+  val primaryChannel = orderedChannels.firstOrNull() ?: ForwardChannel.WHATSAPP
   var targetEmail by remember(editingSchedule, preselectedRecipient) {
     mutableStateOf(editingSchedule?.targetEmail ?: preselectedRecipient?.email.orEmpty())
   }
@@ -272,7 +281,7 @@ fun ScheduleEditorSheet(
                 onClick = {
                   selectedRecipientId = account.id
                   recipientName = account.displayName
-                  channel = account.preferredPlatform
+                  selectedChannels = setOf(account.preferredPlatform)
                   appType = account.appType
                   if (account.preferredPlatform == ForwardChannel.MESSENGER &&
                     account.messengerTarget.isNotBlank()
@@ -301,7 +310,14 @@ fun ScheduleEditorSheet(
                       )
                     }
                   } else null,
-                label = { Text(account.displayName) },
+                label = {
+                  Text(
+                    text = account.displayName,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isSelected),
                 modifier = Modifier.testTag("select_recipient_chip_${account.id}"),
               )
             }
@@ -369,15 +385,19 @@ fun ScheduleEditorSheet(
           },
           label = {
             Text(
-              if (channel == ForwardChannel.MESSENGER) strings.messengerTargetLabel
-              else strings.mobileNumberLabel
+              if (selectedChannels.size == 1 && ForwardChannel.MESSENGER in selectedChannels) {
+                strings.messengerTargetLabel
+              } else {
+                strings.mobileNumberLabel
+              }
             )
           },
           placeholder = {
             Text(
-              when (channel) {
-                ForwardChannel.MESSENGER -> strings.messengerTargetHint
-                ForwardChannel.TELEGRAM -> "${strings.phoneHint} / @username"
+              when {
+                selectedChannels.size == 1 && ForwardChannel.MESSENGER in selectedChannels ->
+                  strings.messengerTargetHint
+                ForwardChannel.TELEGRAM in selectedChannels -> "${strings.phoneHint} / @username"
                 else -> strings.phoneHint
               }
             )
@@ -387,7 +407,10 @@ fun ScheduleEditorSheet(
           keyboardOptions =
             KeyboardOptions(
               keyboardType =
-                if (channel == ForwardChannel.MESSENGER || channel == ForwardChannel.TELEGRAM) {
+                if (
+                  ForwardChannel.MESSENGER in selectedChannels ||
+                    ForwardChannel.TELEGRAM in selectedChannels
+                ) {
                   KeyboardType.Text
                 } else {
                   KeyboardType.Phone
@@ -397,22 +420,51 @@ fun ScheduleEditorSheet(
         )
       }
 
-      Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = strings.deliveryMediumLabel, style = MaterialTheme.typography.labelLarge)
+      Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.SpaceBetween,
+          verticalAlignment = Alignment.CenterVertically,
+        ) {
+          Text(text = strings.deliveryMediumLabel, style = MaterialTheme.typography.labelLarge)
+          Surface(
+            shape = MaterialTheme.shapes.small,
+            color = MaterialTheme.colorScheme.primary,
+          ) {
+            Text(
+              text = String.format(strings.selectedChannelsCountFormat, selectedChannels.size),
+              style = MaterialTheme.typography.labelSmall,
+              fontWeight = FontWeight.Bold,
+              color = MaterialTheme.colorScheme.onPrimary,
+              modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+          }
+        }
+        Text(
+          text = strings.selectOneOrMoreChannelsHint,
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         FlowRow(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           ForwardChannel.entries.forEach { option ->
-            val selected = channel == option
+            val selected = option in selectedChannels
             FilterChip(
               selected = selected,
               onClick = {
-                channel = option
-                if (option == ForwardChannel.WHATSAPP) appType = WhatsAppType.WHATSAPP
-                if (option == ForwardChannel.WHATSAPP_BUSINESS) {
+                selectedChannels =
+                  if (selected) {
+                    if (selectedChannels.size > 1) selectedChannels - option else selectedChannels
+                  } else {
+                    selectedChannels + option
+                  }
+                if (ForwardChannel.WHATSAPP_BUSINESS in selectedChannels) {
                   appType = WhatsAppType.WHATSAPP_BUSINESS
+                } else if (ForwardChannel.WHATSAPP in selectedChannels) {
+                  appType = WhatsAppType.WHATSAPP
                 }
                 errorText = null
               },
@@ -426,14 +478,75 @@ fun ScheduleEditorSheet(
                     )
                   }
                 } else null,
-              label = { Text(strings.forwardChannelLabel(option)) },
+              label = {
+                Text(
+                  text = strings.forwardChannelLabel(option),
+                  fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                )
+              },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(selected),
               modifier = Modifier.testTag("schedule_channel_${option.name.lowercase()}"),
             )
           }
         }
+
+        val hasWhatsAppSelected =
+          ForwardChannel.WHATSAPP in selectedChannels ||
+            ForwardChannel.WHATSAPP_BUSINESS in selectedChannels
+        if (hasWhatsAppSelected) {
+          val bgReady = whatsAppBgConfig.isActiveAndReady
+          Surface(
+            shape = MaterialTheme.shapes.medium,
+            color =
+              if (bgReady) StatusSuccess.copy(alpha = 0.14f)
+              else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Row(
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              horizontalArrangement = Arrangement.SpaceBetween,
+              verticalAlignment = Alignment.CenterVertically,
+            ) {
+              Column(
+                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+              ) {
+                Text(
+                  text =
+                    if (bgReady) strings.waBgActiveBannerTitle
+                    else strings.waBgInactiveBannerTitle,
+                  style = MaterialTheme.typography.labelLarge,
+                  fontWeight = FontWeight.SemiBold,
+                  color =
+                    if (bgReady) StatusSuccess
+                    else MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                Text(
+                  text =
+                    if (bgReady) strings.waBgActiveBannerDesc
+                    else strings.waBgInactiveBannerDesc,
+                  style = MaterialTheme.typography.bodySmall,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
+              if (!bgReady) {
+                TextButton(
+                  onClick = {
+                    onDismiss()
+                    onOpenWhatsAppBgSettings()
+                  },
+                  modifier = Modifier.heightIn(min = 48.dp).testTag("schedule_setup_wa_bg_btn"),
+                ) {
+                  Text(strings.waBgConfigureBtn)
+                }
+              }
+            }
+          }
+        }
       }
 
-      if (channel == ForwardChannel.EMAIL) {
+      if (ForwardChannel.EMAIL in selectedChannels) {
         OutlinedTextField(
           value = targetEmail,
           onValueChange = {
@@ -449,7 +562,7 @@ fun ScheduleEditorSheet(
         )
       }
 
-      if (channel == ForwardChannel.WEBHOOK) {
+      if (ForwardChannel.WEBHOOK in selectedChannels) {
         OutlinedTextField(
           value = targetWebhookUrl,
           onValueChange = {
@@ -479,10 +592,12 @@ fun ScheduleEditorSheet(
                 errorText = null
               },
               shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+              colors = AppSelectionStyles.segmentedButtonColors(),
               modifier = Modifier.testTag("schedule_mode_write_message"),
             ) {
               Text(
                 text = strings.scheduleModeWriteMessage,
+                fontWeight = if (!isIncomingForwardMode) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -494,10 +609,12 @@ fun ScheduleEditorSheet(
                 errorText = null
               },
               shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+              colors = AppSelectionStyles.segmentedButtonColors(),
               modifier = Modifier.testTag("schedule_mode_forward_sms"),
             ) {
               Text(
                 text = strings.scheduleModeForwardSms,
+                fontWeight = if (isIncomingForwardMode) FontWeight.Bold else FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
               )
@@ -531,17 +648,23 @@ fun ScheduleEditorSheet(
               selected = false,
               onClick = { scheduledMillis = System.currentTimeMillis() + 60_000L },
               label = { Text(strings.presetIn1Min) },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(false),
               modifier = Modifier.testTag("preset_1_min"),
             )
             FilterChip(
               selected = false,
               onClick = { scheduledMillis = System.currentTimeMillis() + 15 * 60_000L },
               label = { Text(strings.presetIn15Min) },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(false),
             )
             FilterChip(
               selected = false,
               onClick = { scheduledMillis = System.currentTimeMillis() + 60 * 60_000L },
               label = { Text(strings.presetIn1Hour) },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(false),
             )
             FilterChip(
               selected = false,
@@ -557,6 +680,8 @@ fun ScheduleEditorSheet(
                 scheduledMillis = cal.timeInMillis
               },
               label = { Text(strings.presetTomorrow9Am) },
+              colors = AppSelectionStyles.filterChipColors(),
+              border = AppSelectionStyles.filterChipBorder(false),
             )
           }
         }
@@ -598,18 +723,21 @@ fun ScheduleEditorSheet(
           Text(text = strings.repeatLabel, style = MaterialTheme.typography.labelLarge)
           SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
             RepeatMode.entries.forEachIndexed { index, mode ->
+              val isSelected = repeatMode == mode
               SegmentedButton(
-                selected = repeatMode == mode,
+                selected = isSelected,
                 onClick = { repeatMode = mode },
                 shape =
                   SegmentedButtonDefaults.itemShape(
                     index = index,
                     count = RepeatMode.entries.size,
                   ),
+                colors = AppSelectionStyles.segmentedButtonColors(),
               ) {
                 Text(
                   text = strings.repeatLabel(mode),
                   style = MaterialTheme.typography.labelMedium,
+                  fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                   maxLines = 1,
                 )
               }
@@ -634,10 +762,12 @@ fun ScheduleEditorSheet(
                   errorText = null
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                colors = AppSelectionStyles.segmentedButtonColors(),
                 modifier = Modifier.testTag("schedule_forward_source_sim"),
               ) {
                 Text(
                   text = strings.forwardSourceSimSms,
+                  fontWeight = if (!forwardWhatsAppSource) FontWeight.Bold else FontWeight.Medium,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -649,10 +779,12 @@ fun ScheduleEditorSheet(
                   errorText = null
                 },
                 shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                colors = AppSelectionStyles.segmentedButtonColors(),
                 modifier = Modifier.testTag("schedule_forward_source_whatsapp"),
               ) {
                 Text(
                   text = strings.forwardSourceWhatsApp,
+                  fontWeight = if (forwardWhatsAppSource) FontWeight.Bold else FontWeight.Medium,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -832,7 +964,14 @@ fun ScheduleEditorSheet(
         }
       }
 
-      if (MessagingChannelLauncher.supportsAccessibilityAutoTap(channel)) {
+      val needsAutoTapOption =
+        orderedChannels.any { ch ->
+          val handledInBg =
+            whatsAppBgConfig.enabled &&
+              (ch == ForwardChannel.WHATSAPP || ch == ForwardChannel.WHATSAPP_BUSINESS)
+          !handledInBg && MessagingChannelLauncher.supportsAccessibilityAutoTap(ch)
+        }
+      if (needsAutoTapOption) {
         Surface(
           shape = MaterialTheme.shapes.medium,
           color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
@@ -882,33 +1021,49 @@ fun ScheduleEditorSheet(
             val selectedRecipient =
               selectedRecipientId?.let { id -> recipients.firstOrNull { it.id == id } }
             val hasPhone = phoneInput.filter { it.isDigit() }.length >= 6
+            val hasTelegram = ForwardChannel.TELEGRAM in selectedChannels
+            val hasMessenger = ForwardChannel.MESSENGER in selectedChannels
+            val hasEmailChannel = ForwardChannel.EMAIL in selectedChannels
+            val hasWebhookChannel = ForwardChannel.WEBHOOK in selectedChannels
+            val needsPhoneChannel =
+              selectedChannels.any {
+                it != ForwardChannel.EMAIL &&
+                  it != ForwardChannel.WEBHOOK &&
+                  it != ForwardChannel.MESSENGER &&
+                  it != ForwardChannel.TELEGRAM
+              }
             val hasTelegramHandle =
-              channel == ForwardChannel.TELEGRAM &&
+              hasTelegram &&
                 ((phoneInput.trim().startsWith("@") && phoneInput.trim().length >= 3) ||
                   selectedRecipient?.telegramHandle?.isNotBlank() == true)
-            val hasMessenger =
-              channel == ForwardChannel.MESSENGER && phoneInput.trim().length >= 3
-            val hasEmail = targetEmail.trim().let { it.contains("@") && it.contains(".") }
-            val hasWebhook = WebUrlUtils.isValid(targetWebhookUrl)
+            val hasMessengerTarget =
+              hasMessenger &&
+                (phoneInput.trim().length >= 3 ||
+                  selectedRecipient?.messengerTarget?.isNotBlank() == true)
+            val hasValidEmail = targetEmail.trim().let { it.contains("@") && it.contains(".") }
+            val hasValidWebhook = WebUrlUtils.isValid(targetWebhookUrl)
+            val effectiveChannels = orderedChannels.ifEmpty { listOf(primaryChannel) }
             when {
-              channel == ForwardChannel.EMAIL && !hasEmail -> {
+              selectedChannels.isEmpty() -> {
+                errorText = strings.validationSelectAtLeastOneChannel
+              }
+              hasEmailChannel && !hasValidEmail -> {
                 errorText = strings.validationMissingEmail
               }
-              channel == ForwardChannel.WEBHOOK && !hasWebhook -> {
+              hasWebhookChannel && !hasValidWebhook -> {
                 errorText = strings.validationMissingWebhook
               }
-              channel == ForwardChannel.MESSENGER && !hasPhone && !hasMessenger -> {
+              hasMessenger && !hasPhone && !hasMessengerTarget -> {
                 errorText =
                   String.format(
                     strings.validationMissingChannelTargetFormat,
                     strings.channelMessenger,
                   )
               }
-              channel != ForwardChannel.EMAIL &&
-                channel != ForwardChannel.WEBHOOK &&
-                channel != ForwardChannel.MESSENGER &&
-                !hasPhone &&
-                !hasTelegramHandle -> {
+              needsPhoneChannel && !hasPhone -> {
+                errorText = strings.validationMissingNameOrPhone
+              }
+              hasTelegram && !hasPhone && !hasTelegramHandle -> {
                 errorText = strings.validationMissingNameOrPhone
               }
               !isIncomingForwardMode && messageText.isBlank() -> {
@@ -931,9 +1086,9 @@ fun ScheduleEditorSheet(
                   phoneInput,
                   countryCode.ifBlank { "880" },
                   appType,
-                  channel,
-                  targetEmail,
-                  if (channel == ForwardChannel.WEBHOOK) WebUrlUtils.normalize(targetWebhookUrl) else "",
+                  effectiveChannels,
+                  if (hasEmailChannel) targetEmail else "",
+                  if (hasWebhookChannel) WebUrlUtils.normalize(targetWebhookUrl) else "",
                   resolvedSimFilter,
                   senderFilter,
                   keywordFilter,
@@ -949,9 +1104,9 @@ fun ScheduleEditorSheet(
                   phoneInput,
                   countryCode.ifBlank { "880" },
                   appType,
-                  channel,
-                  targetEmail,
-                  if (channel == ForwardChannel.WEBHOOK) WebUrlUtils.normalize(targetWebhookUrl) else "",
+                  effectiveChannels,
+                  if (hasEmailChannel) targetEmail else "",
+                  if (hasWebhookChannel) WebUrlUtils.normalize(targetWebhookUrl) else "",
                   messageText,
                   scheduledMillis,
                   repeatMode,

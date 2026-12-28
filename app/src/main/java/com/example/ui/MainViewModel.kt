@@ -14,11 +14,14 @@ import com.example.automation.AutoSendStateManager
 import com.example.automation.MessageAlarmScheduler
 import com.example.automation.MessagingChannelLauncher
 import com.example.automation.NotificationHelper
+import com.example.automation.ScheduledMessageDispatcher
 import com.example.automation.SimSlotResolver
 import com.example.automation.SmsForwarder
 import com.example.automation.WebLinkSender
 import com.example.automation.WebhookRetryScheduler
+import com.example.automation.WhatsAppBackgroundSender
 import com.example.automation.WhatsAppLauncher
+import com.example.data.AccountAuthResult
 import com.example.data.AppLanguage
 import com.example.data.AppThemeMode
 import com.example.data.AppUpdateInfo
@@ -31,8 +34,10 @@ import com.example.data.DeveloperInfo
 import com.example.data.ExtensionProfileEntity
 import com.example.data.ForwardChannel
 import com.example.data.IncomingSmsEntity
+import com.example.data.LocalAccountSession
 import com.example.data.LogStatus
 import com.example.data.MessageLogEntity
+import com.example.data.PairingNumberUtils
 import com.example.data.PendingWebhookRetryEntity
 import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
@@ -45,6 +50,8 @@ import com.example.data.WebUrlUtils
 import com.example.data.WebhookEndpointEntity
 import com.example.data.WebhookRequestConfig
 import com.example.data.WebhookTestState
+import com.example.data.WhatsAppBackgroundConfig
+import com.example.data.WhatsAppBgTestState
 import com.example.data.WhatsAppType
 import com.example.ui.strings.AppStrings
 import kotlinx.coroutines.Dispatchers
@@ -76,17 +83,20 @@ data class SystemReadiness(
   val hasNotificationListenerAccess: Boolean = false,
   val sim1CarrierName: String = "",
   val sim2CarrierName: String = "",
+  val isWhatsAppBackgroundReady: Boolean = false,
 ) {
   val hasAnyWhatsApp: Boolean
-    get() = isWhatsAppInstalled || isWhatsAppBusinessInstalled
+    get() = isWhatsAppInstalled || isWhatsAppBusinessInstalled || isWhatsAppBackgroundReady
 
   val hasIncomingSmsPermissions: Boolean
     get() = hasReceiveSmsPermission && hasReadSmsPermission
 
   fun isChannelReady(channel: ForwardChannel): Boolean =
     when (channel) {
-      ForwardChannel.WHATSAPP -> isWhatsAppInstalled || isWhatsAppBusinessInstalled
-      ForwardChannel.WHATSAPP_BUSINESS -> isWhatsAppBusinessInstalled || isWhatsAppInstalled
+      ForwardChannel.WHATSAPP ->
+        isWhatsAppBackgroundReady || isWhatsAppInstalled || isWhatsAppBusinessInstalled
+      ForwardChannel.WHATSAPP_BUSINESS ->
+        isWhatsAppBackgroundReady || isWhatsAppBusinessInstalled || isWhatsAppInstalled
       ForwardChannel.SMS -> hasSendSmsPermission
       ForwardChannel.IMO -> isImoInstalled
       ForwardChannel.TELEGRAM -> isTelegramInstalled
@@ -125,6 +135,8 @@ data class MainUiState(
   val webhookRequestConfig: WebhookRequestConfig = WebhookRequestConfig(),
   val webhookEndpoints: List<WebhookEndpointEntity> = emptyList(),
   val webhookTestState: WebhookTestState = WebhookTestState.Idle,
+  val whatsAppBackgroundConfig: WhatsAppBackgroundConfig = WhatsAppBackgroundConfig(),
+  val whatsAppBgTestState: WhatsAppBgTestState = WhatsAppBgTestState.Idle,
   val extensionProfiles: List<ExtensionProfileEntity> = emptyList(),
   val defaultExtensionWebhookUrl: String = "",
   val updateCheckUrl: String = "",
@@ -134,6 +146,7 @@ data class MainUiState(
   val themeMode: AppThemeMode = AppThemeMode.LIGHT,
   val lastDemoTestReport: DemoTestReport? = null,
   val demoSessionEmail: String = "",
+  val localAccountSession: LocalAccountSession = LocalAccountSession(),
 ) {
   val strings: AppStrings
     get() = AppStrings.forLanguage(language)
@@ -151,6 +164,7 @@ data class MainUiState(
     get() =
       logs.count {
         it.status == LogStatus.AUTO_SENT ||
+          it.status == LogStatus.WHATSAPP_API_SENT ||
           it.status == LogStatus.OPENED_CHAT ||
           it.status == LogStatus.SMS_FORWARDED ||
           it.status == LogStatus.SMS_SENT ||
@@ -170,6 +184,8 @@ private data class PrefsSnapshot(
   val monitorWhatsApp: Boolean,
   val webhookAutoRetry: Boolean,
   val webhookRequestConfig: WebhookRequestConfig,
+  val whatsAppBackgroundConfig: WhatsAppBackgroundConfig,
+  val whatsAppBgTestState: WhatsAppBgTestState,
   val defaultExtensionWebhookUrl: String,
   val updateCheckUrl: String,
   val autoCheckUpdates: Boolean,
@@ -178,6 +194,7 @@ private data class PrefsSnapshot(
   val themeMode: AppThemeMode,
   val lastDemoTestReport: DemoTestReport?,
   val demoSessionEmail: String,
+  val localAccountSession: LocalAccountSession,
   val webhookTestState: WebhookTestState,
 )
 
@@ -189,7 +206,10 @@ private data class UpdateAndDevBundle(
   val themeMode: AppThemeMode,
   val lastDemoTestReport: DemoTestReport?,
   val demoSessionEmail: String,
+  val localAccountSession: LocalAccountSession,
   val webhookTestState: WebhookTestState,
+  val whatsAppBackgroundConfig: WhatsAppBackgroundConfig,
+  val whatsAppBgTestState: WhatsAppBgTestState,
 )
 
 const val DEFAULT_DEMO_EMAIL = "demo@smssender.app"
@@ -337,7 +357,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   private val appUpdateStateFlow = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
   private val lastDemoTestReportFlow = MutableStateFlow<DemoTestReport?>(null)
   private val webhookTestStateFlow = MutableStateFlow<WebhookTestState>(WebhookTestState.Idle)
+  private val whatsAppBgTestStateFlow =
+    MutableStateFlow<WhatsAppBgTestState>(WhatsAppBgTestState.Idle)
   private var didAutoCheckUpdates = false
+
+  private val whatsAppBgFlow =
+    combine(repository.whatsAppBackgroundConfig, whatsAppBgTestStateFlow) { cfg, test ->
+      cfg to test
+    }
 
   private val updateAndDevFlow =
     combine(
@@ -349,9 +376,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         repository.themeMode,
         lastDemoTestReportFlow,
         repository.demoSessionEmail,
-        webhookTestStateFlow,
-      ) { theme, demoReport, demoEmail, webhookTest ->
-        listOf(theme, demoReport, demoEmail, webhookTest)
+        repository.localAccountSession,
+        combine(webhookTestStateFlow, whatsAppBgFlow) { webhookTest, waBg -> webhookTest to waBg },
+      ) { theme, demoReport, demoEmail, localSession, testAndWa ->
+        listOf(
+          theme,
+          demoReport,
+          demoEmail,
+          localSession,
+          testAndWa.first,
+          testAndWa.second.first,
+          testAndWa.second.second,
+        )
       },
     ) { updateUrl, autoCheck, updateState, devInfo, extraBundle ->
       UpdateAndDevBundle(
@@ -362,7 +398,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         themeMode = extraBundle[0] as AppThemeMode,
         lastDemoTestReport = extraBundle[1] as DemoTestReport?,
         demoSessionEmail = extraBundle[2] as String,
-        webhookTestState = extraBundle[3] as WebhookTestState,
+        localAccountSession = extraBundle[3] as LocalAccountSession,
+        webhookTestState = extraBundle[4] as WebhookTestState,
+        whatsAppBackgroundConfig = extraBundle[5] as WhatsAppBackgroundConfig,
+        whatsAppBgTestState = extraBundle[6] as WhatsAppBgTestState,
       )
     }
 
@@ -393,17 +432,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     ) { language, autoReturn, countryCode, readiness, filterAndSimConfig ->
       val toggles = filterAndSimConfig.second.first
       val (webhookConfig, defaultExtUrl, updateAndDev) = filterAndSimConfig.second.second
+      val effectiveReadiness =
+        readiness.copy(
+          isWhatsAppBackgroundReady = updateAndDev.whatsAppBackgroundConfig.isActiveAndReady
+        )
       PrefsSnapshot(
         language = language,
         autoReturn = autoReturn,
         countryCode = countryCode,
-        readiness = readiness,
+        readiness = effectiveReadiness,
         filter = filterAndSimConfig.first,
         monitorSim1 = toggles[0],
         monitorSim2 = toggles[1],
         monitorWhatsApp = toggles[2],
         webhookAutoRetry = toggles[3],
         webhookRequestConfig = webhookConfig,
+        whatsAppBackgroundConfig = updateAndDev.whatsAppBackgroundConfig,
+        whatsAppBgTestState = updateAndDev.whatsAppBgTestState,
         defaultExtensionWebhookUrl = defaultExtUrl,
         updateCheckUrl = updateAndDev.updateCheckUrl,
         autoCheckUpdates = updateAndDev.autoCheckUpdates,
@@ -412,6 +457,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         themeMode = updateAndDev.themeMode,
         lastDemoTestReport = updateAndDev.lastDemoTestReport,
         demoSessionEmail = updateAndDev.demoSessionEmail,
+        localAccountSession = updateAndDev.localAccountSession,
         webhookTestState = updateAndDev.webhookTestState,
       )
     }
@@ -493,6 +539,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           webhookAutoRetry = prefs.webhookAutoRetry,
           webhookRequestConfig = prefs.webhookRequestConfig,
           webhookTestState = prefs.webhookTestState,
+          whatsAppBackgroundConfig = prefs.whatsAppBackgroundConfig,
+          whatsAppBgTestState = prefs.whatsAppBgTestState,
           defaultExtensionWebhookUrl = prefs.defaultExtensionWebhookUrl,
           updateCheckUrl = prefs.updateCheckUrl,
           autoCheckUpdates = prefs.autoCheckUpdates,
@@ -501,6 +549,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           themeMode = prefs.themeMode,
           lastDemoTestReport = prefs.lastDemoTestReport,
           demoSessionEmail = prefs.demoSessionEmail,
+          localAccountSession = prefs.localAccountSession,
         )
       }
       .stateIn(
@@ -632,6 +681,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       repository.saveWebhookRequestConfig(config)
       withContext(Dispatchers.Main) {
         Toast.makeText(appContext, strings.webhookConfigSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun saveWebhookPairingConfig(enabled: Boolean, pairingNumber: String) {
+    val strings = uiState.value.strings
+    val cleanNumber = PairingNumberUtils.sanitize(pairingNumber)
+    if (enabled && !PairingNumberUtils.isValid(cleanNumber)) {
+      Toast.makeText(appContext, strings.webhookPairingInvalidError, Toast.LENGTH_SHORT).show()
+      return
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.saveWebhookPairingConfig(enabled = enabled, pairingNumber = cleanNumber)
+      withContext(Dispatchers.Main) {
+        val msg =
+          if (enabled) String.format(strings.webhookPairingSavedToastFormat, cleanNumber)
+          else strings.webhookPairingDisabledToast
+        Toast.makeText(appContext, msg, Toast.LENGTH_SHORT).show()
       }
     }
   }
@@ -1018,6 +1085,72 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
   }
 
+  fun saveWhatsAppBackgroundConfig(config: WhatsAppBackgroundConfig) {
+    val strings = uiState.value.strings
+    viewModelScope.launch {
+      repository.saveWhatsAppBackgroundConfig(config)
+      withContext(Dispatchers.Main) {
+        Toast.makeText(appContext, strings.waBgSavedToast, Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  fun clearWhatsAppBgTestState() {
+    whatsAppBgTestStateFlow.value = WhatsAppBgTestState.Idle
+  }
+
+  fun testWhatsAppBackgroundSend(
+    config: WhatsAppBackgroundConfig,
+    rawPhone: String,
+    messageText: String,
+  ) {
+    val strings = uiState.value.strings
+    val normalizedPhone = PhoneUtils.normalizeDigits(rawPhone, uiState.value.defaultCountryCode)
+    if (normalizedPhone.length < 7) {
+      Toast.makeText(appContext, strings.waBgInvalidTestPhoneToast, Toast.LENGTH_SHORT).show()
+      return
+    }
+    val effectiveMessage =
+      messageText.trim().ifBlank { "Test background WhatsApp message from SMS- Sender" }
+    whatsAppBgTestStateFlow.value = WhatsAppBgTestState.Sending
+    viewModelScope.launch(Dispatchers.IO) {
+      val effectiveConfig = config.copy(enabled = true)
+      val now = System.currentTimeMillis()
+      val result =
+        WhatsAppBackgroundSender.send(
+          config = effectiveConfig,
+          recipientPhone = normalizedPhone,
+          messageText = effectiveMessage,
+          recipientName = PhoneUtils.formatDisplay(normalizedPhone),
+          sender = "SMS- Sender",
+          source = "background_wa_test",
+          ruleName = "Direct Test",
+          timestampMillis = now,
+        )
+      repository.insertLog(
+        MessageLogEntity(
+          recipientName = "${PhoneUtils.formatDisplay(normalizedPhone)} (WhatsApp BG Test)",
+          recipientPhone = normalizedPhone,
+          messageText = effectiveMessage,
+          status = if (result.success) LogStatus.WHATSAPP_API_SENT else LogStatus.FAILED,
+          detail = result.detail,
+          timestamp = now,
+        )
+      )
+      whatsAppBgTestStateFlow.value =
+        WhatsAppBgTestState.Result(
+          recipientPhone = PhoneUtils.formatDisplay(normalizedPhone),
+          success = result.success,
+          statusCode = result.statusCode,
+          messageId = result.messageId,
+          deliveryStatus = result.deliveryStatus,
+          latencyMs = result.latencyMs,
+          detail = result.detail,
+          testedAtMillis = now,
+        )
+    }
+  }
+
   fun saveSchedule(
     existingId: Long = 0L,
     recipientId: Long?,
@@ -1028,6 +1161,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     channel: ForwardChannel =
       if (appType == WhatsAppType.WHATSAPP_BUSINESS) ForwardChannel.WHATSAPP_BUSINESS
       else ForwardChannel.WHATSAPP,
+    channels: List<ForwardChannel> = listOf(channel),
     targetEmail: String = "",
     targetWebhookUrl: String = "",
     messageText: String,
@@ -1035,32 +1169,50 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     repeatMode: RepeatMode,
     autoTapEnabled: Boolean,
   ) {
+    val resolvedChannels = channels.distinct().ifEmpty { listOf(channel) }
+    val primaryChannel = resolvedChannels.first()
     val cleanRawTarget = rawPhone.trim()
+    val hasTelegram = ForwardChannel.TELEGRAM in resolvedChannels
+    val hasMessenger = ForwardChannel.MESSENGER in resolvedChannels
+    val hasEmail = ForwardChannel.EMAIL in resolvedChannels
+    val hasWebhook = ForwardChannel.WEBHOOK in resolvedChannels
+    val needsPhoneChannel =
+      resolvedChannels.any {
+        it != ForwardChannel.EMAIL &&
+          it != ForwardChannel.WEBHOOK &&
+          it != ForwardChannel.MESSENGER &&
+          it != ForwardChannel.TELEGRAM
+      }
     val isTelegramUsername =
-      channel == ForwardChannel.TELEGRAM && cleanRawTarget.startsWith("@") && cleanRawTarget.length >= 3
+      hasTelegram && cleanRawTarget.startsWith("@") && cleanRawTarget.length >= 3
     val isMessengerUsername =
-      channel == ForwardChannel.MESSENGER &&
-        cleanRawTarget.isNotEmpty() &&
-        cleanRawTarget.any { it.isLetter() }
-    val normalizedPhone = normalizeScheduleTarget(cleanRawTarget, countryCode, channel)
+      hasMessenger && cleanRawTarget.isNotEmpty() && cleanRawTarget.any { it.isLetter() }
+    val normalizedPhone =
+      if (needsPhoneChannel) {
+        PhoneUtils.normalizeDigits(cleanRawTarget, countryCode)
+      } else {
+        normalizeScheduleTarget(cleanRawTarget, countryCode, primaryChannel)
+      }
     val cleanEmail = targetEmail.trim()
     val cleanWebhook =
       if (targetWebhookUrl.isNotBlank()) WebUrlUtils.normalize(targetWebhookUrl) else ""
     val existingSelectedRecipient =
       recipientId?.let { id -> uiState.value.recipients.firstOrNull { it.id == id } }
     val hasRecipientTelegramHandle =
-      channel == ForwardChannel.TELEGRAM &&
+      hasTelegram &&
         (isTelegramUsername || existingSelectedRecipient?.telegramHandle?.isNotBlank() == true)
     val hasMessengerTarget =
-      channel == ForwardChannel.MESSENGER &&
+      hasMessenger &&
         (normalizedPhone.isNotBlank() ||
           existingSelectedRecipient?.messengerTarget?.isNotBlank() == true ||
           existingSelectedRecipient?.phoneDigits?.isNotBlank() == true)
     val cleanName =
       recipientName.trim().ifBlank {
         when {
-          channel == ForwardChannel.EMAIL && cleanEmail.isNotBlank() -> cleanEmail
-          channel == ForwardChannel.WEBHOOK && cleanWebhook.isNotBlank() -> cleanWebhook
+          normalizedPhone.isNotBlank() && !isMessengerUsername ->
+            PhoneUtils.formatDisplay(normalizedPhone)
+          hasEmail && cleanEmail.isNotBlank() -> cleanEmail
+          hasWebhook && cleanWebhook.isNotBlank() -> cleanWebhook
           isTelegramUsername -> cleanRawTarget
           isMessengerUsername -> cleanRawTarget
           else -> PhoneUtils.formatDisplay(normalizedPhone)
@@ -1068,18 +1220,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       }
     val cleanMessage = messageText.trim()
     if (cleanMessage.isBlank()) return
-    if (channel == ForwardChannel.EMAIL && cleanEmail.isBlank()) return
-    if (channel == ForwardChannel.WEBHOOK && !WebUrlUtils.isValid(cleanWebhook)) return
-    if (channel == ForwardChannel.MESSENGER && !hasMessengerTarget) return
-    if (
-      channel != ForwardChannel.EMAIL &&
-        channel != ForwardChannel.WEBHOOK &&
-        channel != ForwardChannel.MESSENGER &&
-        normalizedPhone.isBlank() &&
-        !hasRecipientTelegramHandle
-    ) {
-      return
-    }
+    if (hasEmail && cleanEmail.isBlank()) return
+    if (hasWebhook && !WebUrlUtils.isValid(cleanWebhook)) return
+    if (hasMessenger && !hasMessengerTarget) return
+    if (needsPhoneChannel && normalizedPhone.isBlank()) return
+    if (hasTelegram && normalizedPhone.isBlank() && !hasRecipientTelegramHandle) return
 
     viewModelScope.launch {
       var resolvedRecipientId = recipientId
@@ -1104,7 +1249,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
               RecipientEntity(
                 displayName = cleanName,
                 phoneDigits = if (isMessengerUsername) "" else normalizedPhone,
-                preferredPlatform = channel,
+                preferredPlatform = primaryChannel,
                 appType = appType,
                 email = cleanEmail,
                 telegramHandle = if (isTelegramUsername) cleanRawTarget else "",
@@ -1115,8 +1260,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       }
 
       val resolvedAppType =
-        when (channel) {
-          ForwardChannel.WHATSAPP_BUSINESS -> WhatsAppType.WHATSAPP_BUSINESS
+        when {
+          ForwardChannel.WHATSAPP_BUSINESS in resolvedChannels -> WhatsAppType.WHATSAPP_BUSINESS
           else -> appType
         }
 
@@ -1127,7 +1272,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           recipientName = cleanName,
           recipientPhone = normalizedPhone,
           appType = resolvedAppType,
-          channel = channel,
+          channel = primaryChannel,
+          channelsCsv = ScheduledMessageEntity.encodeChannels(resolvedChannels),
           targetEmail = cleanEmail,
           targetWebhookUrl = cleanWebhook,
           messageText = cleanMessage,
@@ -1207,6 +1353,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     targetEmail: String,
     telegramHandle: String,
     targetWebhookUrl: String = "",
+    webhookPairingEnabled: Boolean = false,
+    webhookPairingNumber: String = "",
+    webhookOnlyOtp: Boolean = false,
     senderFilter: String,
     keywordFilter: String,
     simSlotFilter: SimSlotFilter = SimSlotFilter.ALL,
@@ -1335,6 +1484,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           targetEmail = if (groupId != null) "" else cleanEmail,
           telegramHandle = if (groupId != null) "" else cleanHandle,
           targetWebhookUrl = if (groupId != null) "" else cleanWebhook,
+          webhookPairingEnabled = if (groupId != null || !forwardViaWebhook) false else webhookPairingEnabled,
+          webhookPairingNumber =
+            if (groupId != null || !forwardViaWebhook) ""
+            else PairingNumberUtils.sanitize(webhookPairingNumber),
+          webhookOnlyOtp = if (!forwardViaWebhook) false else webhookOnlyOtp,
           senderFilter = senderFilter.trim(),
           keywordFilter = keywordFilter.trim(),
           simSlotFilter = simSlotFilter,
@@ -1369,9 +1523,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       }
     val sampleBody =
       if (rule.simSlotFilter == SimSlotFilter.WHATSAPP) {
-        "Test WhatsApp notification forwarding from SMS- Sender."
+        "Test WhatsApp notification forwarding from SMS- Sender. Your OTP is 482910."
       } else {
-        "Test SMS forwarding from SMS- Sender."
+        "Test SMS forwarding from SMS- Sender. Your OTP is 482910."
       }
     viewModelScope.launch {
       SmsForwarder.forwardIncomingSms(
@@ -1534,263 +1688,38 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     isRetry: Boolean = false,
   ) {
     val strings = uiState.value.strings
-    val channel = schedule.channel
-    val channelLabel = strings.forwardChannelLabel(channel)
-    val logScheduleId = schedule.id.takeIf { it > 0L }
-
-    if (channel == ForwardChannel.WEBHOOK) {
-      val cleanUrl = WebUrlUtils.normalize(schedule.targetWebhookUrl)
-      if (!WebUrlUtils.isValid(cleanUrl)) {
-        Toast.makeText(appContext, strings.validationMissingWebhook, Toast.LENGTH_SHORT).show()
-        viewModelScope.launch {
-          repository.insertLog(
-            MessageLogEntity(
-              scheduledMessageId = logScheduleId,
-              recipientName = "${schedule.recipientName} (Web Link)",
-              recipientPhone = cleanUrl,
-              messageText = schedule.messageText,
-              status = LogStatus.FAILED,
-              detail = "Invalid Web Link URL",
-            )
-          )
-        }
-        return
-      }
-      if (!isRetry) {
-        Toast.makeText(appContext, strings.messageTriggeredToast, Toast.LENGTH_SHORT).show()
-      }
-      viewModelScope.launch(Dispatchers.IO) {
-        val now = System.currentTimeMillis()
-        val eventName = if (isRetry) "retry_message" else "manual_or_test_message"
-        val webhookConfig = repository.getWebhookRequestConfig()
-        val result =
-          WebLinkSender.send(
-            url = cleanUrl,
-            event = eventName,
-            sender = "SMS- Sender",
-            message = schedule.messageText,
-            recipientName = schedule.recipientName,
-            source = "app",
-            timestampMillis = now,
-            config = webhookConfig,
-          )
-        val queued =
-          if (!result.success) {
-            WebhookRetryScheduler.enqueueIfEnabled(
-              context = appContext,
-              repository = repository,
-              targetName = schedule.recipientName,
-              webhookUrl = cleanUrl,
-              event = eventName,
-              sender = "SMS- Sender",
-              message = schedule.messageText,
-              source = "app",
-              originalTimestampMillis = now,
-              errorDetail = result.detail,
-              scheduledMessageId = logScheduleId,
-            )
-          } else {
-            false
-          }
-        val logDetail =
-          if (queued) "${result.detail} (Auto-retry scheduled)"
-          else result.detail
-        repository.insertLog(
-          MessageLogEntity(
-            scheduledMessageId = logScheduleId,
-            recipientName = "${schedule.recipientName} (Web Link)",
-            recipientPhone = cleanUrl,
-            messageText = schedule.messageText,
-            status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
-            detail = logDetail,
-            timestamp = now,
-          )
-        )
-        withContext(Dispatchers.Main) {
-          val toastText =
-            if (result.success) strings.webhookSendSuccessToast
-            else String.format(strings.webhookSendFailedToastFormat, logDetail)
-          Toast.makeText(appContext, toastText, Toast.LENGTH_SHORT).show()
-        }
-      }
-      return
-    }
-
-    if (channel == ForwardChannel.SMS) {
-      if (!SmsForwarder.hasSendSmsPermission(appContext)) {
-        Toast.makeText(appContext, strings.smsPermissionMissing, Toast.LENGTH_SHORT).show()
-        viewModelScope.launch {
-          repository.insertLog(
-            MessageLogEntity(
-              scheduledMessageId = logScheduleId,
-              recipientName = schedule.recipientName,
-              recipientPhone = schedule.recipientPhone,
-              messageText = schedule.messageText,
-              status = LogStatus.FAILED,
-              detail = "SEND_SMS permission not granted",
-            )
-          )
-        }
-        return
-      }
-      viewModelScope.launch {
-        try {
-          val smsManager: SmsManager? =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-              appContext.getSystemService(SmsManager::class.java)
-            } else {
-              @Suppress("DEPRECATION")
-              SmsManager.getDefault()
-            }
-          if (smsManager == null) {
-            repository.insertLog(
-              MessageLogEntity(
-                scheduledMessageId = logScheduleId,
-                recipientName = schedule.recipientName,
-                recipientPhone = schedule.recipientPhone,
-                messageText = schedule.messageText,
-                status = LogStatus.FAILED,
-                detail = "SMS service unavailable on this device",
-              )
-            )
-            return@launch
-          }
-          val destination = "+${schedule.recipientPhone.filter { it.isDigit() }}"
-          val parts = smsManager.divideMessage(schedule.messageText)
-          smsManager.sendMultipartTextMessage(destination, null, parts, null, null)
-          Toast.makeText(appContext, strings.messageTriggeredToast, Toast.LENGTH_SHORT).show()
-          repository.insertLog(
-            MessageLogEntity(
-              scheduledMessageId = logScheduleId,
-              recipientName = schedule.recipientName,
-              recipientPhone = schedule.recipientPhone,
-              messageText = schedule.messageText,
-              status = LogStatus.SMS_SENT,
-              detail =
-                if (isRetry) "Retry SMS sent to $destination"
-                else "Manual SMS sent to $destination",
-            )
-          )
-        } catch (e: Exception) {
-          repository.insertLog(
-            MessageLogEntity(
-              scheduledMessageId = logScheduleId,
-              recipientName = schedule.recipientName,
-              recipientPhone = schedule.recipientPhone,
-              messageText = schedule.messageText,
-              status = LogStatus.FAILED,
-              detail = e.message ?: "SMS send failed",
-            )
-          )
-        }
-      }
-      return
-    }
-
-    if (!MessagingChannelLauncher.isChannelAvailable(appContext, channel)) {
-      val notFoundMsg = String.format(strings.channelNotFoundFormat, channelLabel)
-      Toast.makeText(appContext, notFoundMsg, Toast.LENGTH_SHORT).show()
-      viewModelScope.launch {
-        repository.insertLog(
-          MessageLogEntity(
-            scheduledMessageId = logScheduleId,
-            recipientName = schedule.recipientName,
-            recipientPhone =
-              if (channel == ForwardChannel.EMAIL) schedule.targetEmail
-              else schedule.recipientPhone,
-            messageText = schedule.messageText,
-            status = LogStatus.FAILED,
-            detail = notFoundMsg,
-          )
-        )
-      }
-      return
-    }
-
-    val handle =
-      telegramHandleOverride.ifBlank {
-        uiState.value.recipients.firstOrNull { it.id == schedule.recipientId }?.telegramHandle.orEmpty()
-      }
-    val intent =
-      MessagingChannelLauncher.buildChannelIntent(
-        context = appContext,
-        channel = channel,
-        phoneDigits = schedule.recipientPhone,
-        messageText = schedule.messageText,
-        email = schedule.targetEmail,
-        telegramHandle = handle,
-        emailSubject = "Message for ${schedule.recipientName}",
-      )
-    if (intent == null) {
-      Toast.makeText(appContext, strings.validationMissingNameOrPhone, Toast.LENGTH_SHORT).show()
-      viewModelScope.launch {
-        repository.insertLog(
-          MessageLogEntity(
-            scheduledMessageId = logScheduleId,
-            recipientName = schedule.recipientName,
-            recipientPhone =
-              if (channel == ForwardChannel.EMAIL) schedule.targetEmail
-              else schedule.recipientPhone,
-            messageText = schedule.messageText,
-            status = LogStatus.FAILED,
-            detail = "Missing destination details for $channelLabel",
-          )
-        )
-      }
-      return
-    }
-
-    val resolvedPkg = MessagingChannelLauncher.resolveChannelPackage(appContext, channel)
-    val accessibilityReady =
-      schedule.autoTapEnabled &&
-        MessagingChannelLauncher.supportsAccessibilityAutoTap(channel) &&
-        WhatsAppLauncher.isAccessibilityServiceEnabled(appContext) &&
-        resolvedPkg != null
-
-    if (accessibilityReady && resolvedPkg != null) {
-      AutoSendStateManager.armAutoSendForPackage(
-        context = appContext,
-        scheduleId = schedule.id,
-        recipientName = schedule.recipientName,
-        recipientPhone = schedule.recipientPhone,
-        messageText = schedule.messageText,
-        targetPackage = resolvedPkg,
-        channel = channel,
-        autoReturnAfterSend = uiState.value.autoReturnAfterSend,
-      )
-    }
-
-    val launched = WhatsAppLauncher.launchChat(appContext, intent)
     if (!isRetry) {
       Toast.makeText(appContext, strings.messageTriggeredToast, Toast.LENGTH_SHORT).show()
     }
-
-    if (!accessibilityReady) {
-      val actionPrefix = if (isRetry) "Retry" else "Manual Send"
-      viewModelScope.launch {
-        repository.insertLog(
-          MessageLogEntity(
-            scheduledMessageId = logScheduleId,
-            recipientName = schedule.recipientName,
-            recipientPhone =
-              if (channel == ForwardChannel.EMAIL) schedule.targetEmail
-              else schedule.recipientPhone,
-            messageText = schedule.messageText,
-            status =
-              if (!launched) LogStatus.FAILED
-              else if (
-                channel == ForwardChannel.WHATSAPP ||
-                  channel == ForwardChannel.WHATSAPP_BUSINESS
-              ) {
-                LogStatus.OPENED_CHAT
-              } else {
-                LogStatus.CHANNEL_SENT
-              },
-            detail =
-              if (launched) "$actionPrefix via $channelLabel"
-              else "Could not open $channelLabel",
-          )
+    viewModelScope.launch(Dispatchers.IO) {
+      val summary =
+        ScheduledMessageDispatcher.dispatch(
+          context = appContext,
+          repository = repository,
+          schedule = schedule,
+          sourceTag = if (isRetry) "retry" else "manual_or_test",
+          telegramHandleOverride = telegramHandleOverride,
+          isRetry = isRetry,
+          updateScheduleRecord = schedule.id > 0L,
         )
+      withContext(Dispatchers.Main) {
+        val toastText =
+          when {
+            summary.totalChannels > 1 ->
+              String.format(
+                strings.multiChannelDispatchSummaryToastFormat,
+                summary.successCount,
+                summary.totalChannels,
+              )
+            summary.backgroundWhatsAppSent > 0 ->
+              strings.waBgSendSuccessToast
+            summary.failedCount > 0 && summary.successCount == 0 ->
+              String.format(strings.waBgSendFailedToastFormat, summary.primaryDetail)
+            else -> null
+          }
+        if (toastText != null) {
+          Toast.makeText(appContext, toastText, Toast.LENGTH_LONG).show()
+        }
       }
     }
   }
@@ -1798,13 +1727,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
   fun loginWithDemoEmail(email: String): Boolean {
     val normalized = email.trim().lowercase()
     if (!isValidDemoEmail(normalized)) return false
-    viewModelScope.launch { repository.setDemoSessionEmail(normalized) }
+    viewModelScope.launch {
+      repository.clearLocalAccountSession()
+      repository.setDemoSessionEmail(normalized)
+    }
     return true
   }
 
   fun signOutDemoSession() {
     viewModelScope.launch { repository.setDemoSessionEmail("") }
   }
+
+  fun signOutLocalAndDemoSessions() {
+    viewModelScope.launch {
+      repository.clearLocalAccountSession()
+      repository.setDemoSessionEmail("")
+    }
+  }
+
+  suspend fun registerEmailAccount(
+    displayName: String,
+    email: String,
+    password: String,
+    confirmPassword: String,
+    recoveryQuestionIndex: Int,
+    recoveryAnswer: String,
+  ): AccountAuthResult =
+    withContext(Dispatchers.IO) {
+      repository.registerLocalAccount(
+        displayName = displayName,
+        email = email,
+        password = password,
+        confirmPassword = confirmPassword,
+        recoveryQuestionIndex = recoveryQuestionIndex,
+        recoveryAnswer = recoveryAnswer,
+      )
+    }
+
+  suspend fun loginWithEmailAccount(email: String, password: String): AccountAuthResult =
+    withContext(Dispatchers.IO) {
+      repository.authenticateLocalAccount(email = email, password = password)
+    }
+
+  suspend fun lookupRecoveryQuestion(email: String): Int? =
+    withContext(Dispatchers.IO) {
+      repository.lookupAccountRecoveryQuestion(email)
+    }
+
+  suspend fun resetEmailAccountPassword(
+    email: String,
+    recoveryAnswer: String,
+    newPassword: String,
+    confirmNewPassword: String,
+  ): AccountAuthResult =
+    withContext(Dispatchers.IO) {
+      repository.resetLocalAccountPassword(
+        email = email,
+        recoveryAnswer = recoveryAnswer,
+        newPassword = newPassword,
+        confirmNewPassword = confirmNewPassword,
+      )
+    }
 
   fun clearIncomingSms() {
     viewModelScope.launch { repository.clearIncomingSms() }
@@ -1824,6 +1807,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     customHeadersRaw: String,
     customJsonTemplate: String,
     useGlobalHeaders: Boolean,
+    pairingEnabled: Boolean = false,
+    pairingNumber: String = "",
+    onlyOtpMessages: Boolean = false,
     isEnabled: Boolean = true,
     existingForwardedCount: Int = 0,
     existingLastStatusCode: Int = 0,
@@ -1831,12 +1817,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     existingLastForwardedAt: Long? = null,
   ) {
     val strings = uiState.value.strings
-    val normalizedUrl = WebUrlUtils.normalize(url)
-    if (!WebUrlUtils.isValid(normalizedUrl)) {
+    val cleanPairing = PairingNumberUtils.sanitize(pairingNumber)
+    val resolvedForValidation =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = url,
+        pairingCode = if (pairingEnabled) cleanPairing.ifBlank { "123456" } else "",
+        profileName = name,
+      )
+    if (!WebUrlUtils.isValid(resolvedForValidation)) {
       Toast.makeText(appContext, strings.webhookInvalidUrlError, Toast.LENGTH_SHORT).show()
       return
     }
-    val cleanName = name.trim().ifBlank { normalizedUrl.removePrefix("https://").removePrefix("http://").take(36) }
+    val globalPairing = uiState.value.webhookRequestConfig.effectivePairingNumber
+    if (pairingEnabled && cleanPairing.isBlank() && globalPairing.isBlank()) {
+      Toast.makeText(appContext, strings.webhookPairingInvalidError, Toast.LENGTH_SHORT).show()
+      return
+    }
+    val normalizedUrl = WebUrlUtils.normalize(url)
+    val cleanName =
+      name.trim().ifBlank {
+        normalizedUrl.removePrefix("https://").removePrefix("http://").take(36)
+      }
     viewModelScope.launch(Dispatchers.IO) {
       repository.saveWebhookEndpoint(
         WebhookEndpointEntity(
@@ -1850,6 +1851,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           customHeadersRaw = customHeadersRaw.trim(),
           customJsonTemplate = customJsonTemplate.trim(),
           useGlobalHeaders = useGlobalHeaders,
+          pairingEnabled = pairingEnabled,
+          pairingNumber = cleanPairing,
+          onlyOtpMessages = onlyOtpMessages,
           forwardedCount = existingForwardedCount,
           lastStatusCode = existingLastStatusCode,
           lastStatusDetail = existingLastStatusDetail,
@@ -1880,14 +1884,36 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
   fun testWebhookEndpoint(endpoint: WebhookEndpointEntity) {
     val strings = uiState.value.strings
-    val normalizedUrl = WebUrlUtils.normalize(endpoint.url)
-    if (!WebUrlUtils.isValid(normalizedUrl)) {
+    val globalConfigSnapshot = uiState.value.webhookRequestConfig
+    val previewPairing =
+      WebLinkSender.resolveEffectivePairingCode(
+        explicitPairingCode = if (endpoint.pairingEnabled) endpoint.pairingNumber else "",
+        config = globalConfigSnapshot,
+      )
+    val previewUrl =
+      WebLinkSender.resolveTargetUrl(
+        rawUrl = endpoint.url,
+        pairingCode = previewPairing,
+        profileName = endpoint.name,
+      )
+    if (!WebUrlUtils.isValid(previewUrl)) {
       Toast.makeText(appContext, strings.webhookInvalidUrlError, Toast.LENGTH_SHORT).show()
       return
     }
     webhookTestStateFlow.value = WebhookTestState.Sending(endpoint.id)
     viewModelScope.launch(Dispatchers.IO) {
       val globalConfig = repository.getWebhookRequestConfig()
+      val effectivePairing =
+        WebLinkSender.resolveEffectivePairingCode(
+          explicitPairingCode = if (endpoint.pairingEnabled) endpoint.pairingNumber else "",
+          config = globalConfig,
+        )
+      val resolvedUrl =
+        WebLinkSender.resolveTargetUrl(
+          rawUrl = endpoint.url,
+          pairingCode = effectivePairing,
+          profileName = endpoint.name,
+        )
       val effectiveConfig =
         WebLinkSender.mergeRequestConfig(
           globalConfig = globalConfig,
@@ -1896,10 +1922,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           useGlobalHeaders = endpoint.useGlobalHeaders,
         )
       val sampleBody = "Test SMS from SMS- Sender. Your verification OTP is 482910."
+      val eventName =
+        if (effectivePairing.isNotBlank()) "webhook_otp_pairing_test" else "webhook_test"
       val result =
         WebLinkSender.send(
-          url = normalizedUrl,
-          event = "webhook_test",
+          url = resolvedUrl,
+          event = eventName,
           sender = "SMS-TEST",
           message = sampleBody,
           rawBody = sampleBody,
@@ -1907,6 +1935,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           source = "sms_test",
           recipientName = endpoint.name,
           ruleName = endpoint.name,
+          pairingCode = effectivePairing,
+          profileName = endpoint.name,
           config = effectiveConfig,
         )
       val now = System.currentTimeMillis()
@@ -1919,10 +1949,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
           timestamp = now,
         )
       }
+      val displayEndpointName =
+        if (effectivePairing.isNotBlank()) "${endpoint.name} [$effectivePairing]"
+        else endpoint.name
       repository.insertLog(
         MessageLogEntity(
-          recipientName = "${endpoint.name} (Webhook Test)",
-          recipientPhone = normalizedUrl,
+          recipientName = "$displayEndpointName (Webhook Test)",
+          recipientPhone = resolvedUrl,
           messageText = sampleBody,
           status = if (result.success) LogStatus.WEBHOOK_SENT else LogStatus.FAILED,
           detail = "${result.detail} (${result.latencyMs} ms)",
@@ -1932,8 +1965,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       webhookTestStateFlow.value =
         WebhookTestState.Result(
           endpointId = endpoint.id.takeIf { it > 0L },
-          endpointName = endpoint.name,
-          url = normalizedUrl,
+          endpointName = displayEndpointName,
+          url = resolvedUrl,
           success = result.success,
           statusCode = result.statusCode,
           latencyMs = result.latencyMs,

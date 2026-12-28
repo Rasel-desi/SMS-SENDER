@@ -23,6 +23,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Clear
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -62,6 +63,7 @@ import com.example.data.PhoneUtils
 import com.example.data.RecipientEntity
 import com.example.ui.MainUiState
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 
 fun filterContacts(
   contacts: List<RecipientEntity>,
@@ -161,10 +163,12 @@ fun AccountsScreen(
             selected = selectedSubTab == 0,
             onClick = { onSelectSubTab(0) },
             shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+            colors = AppSelectionStyles.segmentedButtonColors(),
             modifier = Modifier.testTag("contacts_subtab_contacts"),
           ) {
             Text(
               text = "${strings.contactsSubTabContacts} (${uiState.recipients.size})",
+              fontWeight = if (selectedSubTab == 0) FontWeight.Bold else FontWeight.Medium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -173,10 +177,12 @@ fun AccountsScreen(
             selected = selectedSubTab == 1,
             onClick = { onSelectSubTab(1) },
             shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+            colors = AppSelectionStyles.segmentedButtonColors(),
             modifier = Modifier.testTag("contacts_subtab_groups"),
           ) {
             Text(
               text = "${strings.contactsSubTabGroups} (${uiState.contactGroups.size})",
+              fontWeight = if (selectedSubTab == 1) FontWeight.Bold else FontWeight.Medium,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
@@ -268,21 +274,57 @@ fun AccountsScreen(
               modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
               horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+              val isAllPlatforms = selectedPlatform == null
               FilterChip(
-                selected = selectedPlatform == null,
+                selected = isAllPlatforms,
                 onClick = { selectedPlatform = null },
-                label = { Text(strings.allPlatformsFilter) },
+                leadingIcon =
+                  if (isAllPlatforms) {
+                    {
+                      Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                      )
+                    }
+                  } else null,
+                label = {
+                  Text(
+                    text = strings.allPlatformsFilter,
+                    fontWeight = if (isAllPlatforms) FontWeight.Bold else FontWeight.Medium,
+                  )
+                },
+                colors = AppSelectionStyles.filterChipColors(),
+                border = AppSelectionStyles.filterChipBorder(isAllPlatforms),
                 modifier = Modifier.testTag("contacts_filter_all"),
               )
               ForwardChannel.entries.forEach { platform ->
                 val count = uiState.recipients.count { it.preferredPlatform == platform }
-                if (count > 0 || selectedPlatform == platform) {
+                val isSelected = selectedPlatform == platform
+                if (count > 0 || isSelected) {
                   FilterChip(
-                    selected = selectedPlatform == platform,
+                    selected = isSelected,
                     onClick = {
-                      selectedPlatform = if (selectedPlatform == platform) null else platform
+                      selectedPlatform = if (isSelected) null else platform
                     },
-                    label = { Text("${strings.forwardChannelLabel(platform)} ($count)") },
+                    leadingIcon =
+                      if (isSelected) {
+                        {
+                          Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                          )
+                        }
+                      } else null,
+                    label = {
+                      Text(
+                        text = "${strings.forwardChannelLabel(platform)} ($count)",
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      )
+                    },
+                    colors = AppSelectionStyles.filterChipColors(),
+                    border = AppSelectionStyles.filterChipBorder(isSelected),
                     modifier =
                       Modifier.testTag("contacts_filter_${platform.name.lowercase()}"),
                   )
@@ -295,27 +337,53 @@ fun AccountsScreen(
                 modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
               ) {
+                val isAllGroups = selectedGroupId == null
                 FilterChip(
-                  selected = selectedGroupId == null,
+                  selected = isAllGroups,
                   onClick = { selectedGroupId = null },
-                  label = { Text(strings.allGroupsFilter) },
+                  leadingIcon =
+                    if (isAllGroups) {
+                      {
+                        Icon(
+                          imageVector = Icons.Rounded.Check,
+                          contentDescription = null,
+                          modifier = Modifier.size(16.dp),
+                        )
+                      }
+                    } else null,
+                  label = {
+                    Text(
+                      text = strings.allGroupsFilter,
+                      fontWeight = if (isAllGroups) FontWeight.Bold else FontWeight.Medium,
+                    )
+                  },
+                  colors = AppSelectionStyles.filterChipColors(),
+                  border = AppSelectionStyles.filterChipBorder(isAllGroups),
                   modifier = Modifier.testTag("contacts_group_filter_all"),
                 )
                 uiState.contactGroups.forEach { group ->
                   val membersCount = uiState.groupMembersMap[group.id]?.size ?: 0
+                  val isSelected = selectedGroupId == group.id
                   FilterChip(
-                    selected = selectedGroupId == group.id,
+                    selected = isSelected,
                     onClick = {
-                      selectedGroupId = if (selectedGroupId == group.id) null else group.id
+                      selectedGroupId = if (isSelected) null else group.id
                     },
                     leadingIcon = {
                       Icon(
-                        imageVector = AppIcons.Group,
+                        imageVector = if (isSelected) Icons.Rounded.Check else AppIcons.Group,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                       )
                     },
-                    label = { Text("${group.name} ($membersCount)") },
+                    label = {
+                      Text(
+                        text = "${group.name} ($membersCount)",
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                      )
+                    },
+                    colors = AppSelectionStyles.filterChipColors(),
+                    border = AppSelectionStyles.filterChipBorder(isSelected),
                     modifier = Modifier.testTag("contacts_group_filter_${group.id}"),
                   )
                 }

@@ -69,6 +69,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
 import com.example.automation.AppUpdateManager
+import com.example.automation.PlayInAppUpdateUiState
 import com.example.data.AppUpdateInfo
 import com.example.data.AppUpdateState
 import com.example.data.DeveloperInfo
@@ -86,7 +87,10 @@ fun AppUpdateCard(
   updateCheckUrl: String,
   autoCheckUpdates: Boolean,
   updateState: AppUpdateState,
+  playUpdateState: PlayInAppUpdateUiState = PlayInAppUpdateUiState.Idle,
   onCheckForUpdate: () -> Unit,
+  onStartPlayUpdate: () -> Unit = {},
+  onCompletePlayUpdate: () -> Unit = {},
   onSaveUpdateUrl: (String) -> Unit,
   onToggleAutoCheck: (Boolean) -> Unit,
   onOpenUpdateLink: (AppUpdateInfo) -> Unit,
@@ -158,7 +162,11 @@ fun AppUpdateCard(
               },
           )
         }
-        if (updateState is AppUpdateState.UpdateAvailable) {
+        if (
+          updateState is AppUpdateState.UpdateAvailable ||
+            playUpdateState is PlayInAppUpdateUiState.Available ||
+            playUpdateState is PlayInAppUpdateUiState.Downloaded
+        ) {
           Surface(
             color = StatusWarning.copy(alpha = 0.16f),
             shape = RoundedCornerShape(999.dp),
@@ -173,6 +181,14 @@ fun AppUpdateCard(
           }
         }
       }
+
+      // Direct Play In-App Update Section (when available/downloading/ready to restart)
+      PlayInAppUpdateSection(
+        strings = strings,
+        playUpdateState = playUpdateState,
+        onStartPlayUpdate = onStartPlayUpdate,
+        onCompletePlayUpdate = onCompletePlayUpdate,
+      )
 
       when (updateState) {
         AppUpdateState.Checking -> {
@@ -341,25 +357,35 @@ fun AppUpdateCard(
       }
 
       Surface(
-        shape = RoundedCornerShape(10.dp),
+        shape = RoundedCornerShape(12.dp),
         color = StatusSuccess.copy(alpha = 0.12f),
         modifier = Modifier.fillMaxWidth().testTag("update_hidden_source_active_badge"),
       ) {
-        Row(
-          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+          verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-          Icon(
-            imageVector = AppIcons.VerifiedUser,
-            contentDescription = null,
-            tint = StatusSuccess,
-            modifier = Modifier.size(16.dp),
-          )
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Icon(
+              imageVector = AppIcons.VerifiedUser,
+              contentDescription = null,
+              tint = StatusSuccess,
+              modifier = Modifier.size(16.dp),
+            )
+            Text(
+              text = strings.inAppUpdateNoUninstallBadge,
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.Bold,
+              color = StatusSuccess,
+            )
+          }
           Text(
-            text = strings.updateHiddenDefaultActiveLabel,
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = strings.inAppUpdateNoUninstallNote,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       }

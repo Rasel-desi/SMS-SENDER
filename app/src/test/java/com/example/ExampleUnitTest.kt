@@ -1365,11 +1365,11 @@ class ExampleUnitTest {
       com.example.automation.AppUpdateManager.parseUpdateManifest(
         com.example.automation.AppUpdateManager.SAMPLE_UPDATE_JSON
       )
-    assertEquals(9, customParsed?.versionCode)
-    assertEquals("1.8", customParsed?.versionName)
-    assertEquals("https://example.com/releases/sms-sender-v1.8.apk", customParsed?.updateUrl)
+    assertEquals(13, customParsed?.versionCode)
+    assertEquals("2.2", customParsed?.versionName)
+    assertEquals("https://example.com/releases/sms-sender-v2.2.apk", customParsed?.updateUrl)
     assertFalse(customParsed?.isMandatory ?: true)
-    assertEquals("v1.8 (Build 9)", customParsed?.displayVersion)
+    assertEquals("v2.2 (Build 13)", customParsed?.displayVersion)
 
     // GitHub Releases API JSON parsing prefers .apk asset browser_download_url
     val githubJson =
@@ -1416,27 +1416,44 @@ class ExampleUnitTest {
     assertTrue(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.2", 0, "1.10.0"))
     assertFalse(com.example.automation.AppUpdateManager.isNewerVersion(2, "1.10", 0, "1.2"))
 
-    // Bilingual update, AI, & developer strings format cleanly
+    // Bilingual update, side menu, quick test, & developer strings format cleanly
     listOf(com.example.ui.strings.AppStrings.Bengali, com.example.ui.strings.AppStrings.English)
       .forEach { s ->
         assertTrue(s.appUpdateSectionTitle.isNotBlank())
         assertTrue(s.updateHiddenDefaultActiveLabel.isNotBlank())
-        assertTrue(s.aiAssistantTitle.isNotBlank())
-        assertTrue(s.aiAnalyzeBtn.isNotBlank())
-        assertTrue(s.aiGenerateBtn.isNotBlank())
+        assertTrue(s.inAppUpdateTitle.isNotBlank())
+        assertTrue(s.inAppUpdateNoUninstallBadge.isNotBlank())
+        assertTrue(s.inAppUpdateStartPlayBtn.isNotBlank())
+        assertTrue(s.inAppUpdateRestartInstallBtn.isNotBlank())
+        assertTrue(s.dashQuickSendCardTitle.isNotBlank())
+        assertTrue(s.drawerMenuContentDesc.isNotBlank())
+        assertTrue(s.drawerSectionMain.isNotBlank())
+        assertTrue(s.drawerSectionTools.isNotBlank())
+        assertTrue(s.drawerSectionApp.isNotBlank())
+        assertTrue(s.drawerItemAppUpdate.isNotBlank())
         assertTrue(s.authDemoSignInBtn.isNotBlank())
         assertTrue(s.demoModeTitle.isNotBlank())
         assertTrue(s.demoUpgradeGoogleBtn.isNotBlank())
         assertTrue(s.developerSectionTitle.isNotBlank())
-        assertTrue(String.format(s.updateAvailableTitleFormat, "v1.2").contains("v1.2"))
-        assertTrue(String.format(s.dashUpdateBannerTitleFormat, "v1.2").contains("v1.2"))
-        assertTrue(String.format(s.updateFoundToastFormat, "v1.2").contains("v1.2"))
+        assertTrue(String.format(s.updateAvailableTitleFormat, "v2.0").contains("v2.0"))
+        assertTrue(String.format(s.dashUpdateBannerTitleFormat, "v2.0").contains("v2.0"))
+        assertTrue(String.format(s.updateFoundToastFormat, "v2.0").contains("v2.0"))
         assertTrue(String.format(s.updateCheckFailedToastFormat, "HTTP 404").contains("HTTP 404"))
+        assertTrue(String.format(s.inAppUpdatePlayDownloadingFormat, 65).contains("65"))
+        assertTrue(String.format(s.drawerSystemReadyFormat, 3, 3).contains("3"))
         assertTrue(s.themeSwitchToDarkDesc.isNotBlank())
         assertTrue(s.themeSwitchToLightDesc.isNotBlank())
         assertTrue(s.demoTestTitle.isNotBlank())
         assertTrue(String.format(s.demoTestResultSummaryFormat, 4, 5).contains("4"))
       }
+
+    // PlayInAppUpdateUiState progress calculation handles valid & edge cases safely
+    val dlMid = com.example.automation.PlayInAppUpdateUiState.Downloading(500L, 1000L)
+    assertEquals(50, dlMid.progressPercent)
+    val dlZero = com.example.automation.PlayInAppUpdateUiState.Downloading(0L, 0L)
+    assertEquals(0, dlZero.progressPercent)
+    val dlOver = com.example.automation.PlayInAppUpdateUiState.Downloading(1500L, 1000L)
+    assertEquals(100, dlOver.progressPercent)
   }
 
   @Test
@@ -1616,6 +1633,184 @@ class ExampleUnitTest {
         assertTrue(s.webhookTestPostBtn.isNotBlank())
         assertTrue(String.format(s.webhookEndpointsCountFormat, 1, 2).contains("1"))
         assertTrue(String.format(s.webhookTestSuccessFormat, 200, 120L).contains("200"))
+      }
+  }
+
+  @Test
+  fun webLinkOtpPairing_numberValidationHeadersUrlAndOtpFilteringWorkSafely() {
+    // PairingNumberUtils validates, sanitizes, and generates 6-digit pairing numbers
+    assertTrue(com.example.data.PairingNumberUtils.isValid("482910"))
+    assertTrue(com.example.data.PairingNumberUtils.isValid("PAIR-101"))
+    assertFalse(com.example.data.PairingNumberUtils.isValid(""))
+    assertFalse(com.example.data.PairingNumberUtils.isValid("1"))
+    assertFalse(com.example.data.PairingNumberUtils.isValid("bad number"))
+    assertEquals("482910", com.example.data.PairingNumberUtils.sanitize(" 482910\r\n "))
+    val generated = com.example.data.PairingNumberUtils.generateSixDigitCode()
+    assertEquals(6, generated.length)
+    assertTrue(generated.all { it.isDigit() })
+
+    // Global pairing fallback & explicit override
+    val globalPairingCfg =
+      com.example.data.WebhookRequestConfig(
+        pairingEnabled = true,
+        defaultPairingNumber = "556677",
+      )
+    assertEquals("556677", globalPairingCfg.effectivePairingNumber)
+    assertEquals(
+      "556677",
+      com.example.automation.WebLinkSender.resolveEffectivePairingCode("", globalPairingCfg),
+    )
+    assertEquals(
+      "990011",
+      com.example.automation.WebLinkSender.resolveEffectivePairingCode("990011", globalPairingCfg),
+    )
+    val disabledGlobalCfg = globalPairingCfg.copy(pairingEnabled = false)
+    assertEquals("", disabledGlobalCfg.effectivePairingNumber)
+
+    // URL placeholder substitution supports both {{pairingNumber}} and {{pairingCode}}
+    val resolvedUrl =
+      com.example.automation.WebLinkSender.resolveTargetUrl(
+        rawUrl = "https://otp.example.com/push/{{pairingNumber}}?code={{pairingCode}}",
+        pairingCode = "556677",
+      )
+    assertEquals("https://otp.example.com/push/556677?code=556677", resolvedUrl)
+
+    // Headers include both X-Pairing-Number and X-Pairing-Code
+    val headers =
+      com.example.automation.WebLinkSender.buildRequestHeaders(
+        config = globalPairingCfg,
+        pairingCode = "",
+        profileName = "Main OTP",
+      )
+    assertEquals("556677", headers["X-Pairing-Number"])
+    assertEquals("556677", headers["X-Pairing-Code"])
+    assertEquals("Main OTP", headers["X-Profile-Name"])
+
+    // Default JSON payload includes pairingNumber, pairingCode, and extracted OTP
+    val payload =
+      com.example.automation.WebLinkSender.buildPayloadJson(
+        config = globalPairingCfg,
+        event = "webhook_otp_pairing",
+        sender = "bKash",
+        message = "Your OTP is 482910",
+        rawBody = "Your OTP is 482910",
+        simSlot = 1,
+        source = "sms",
+      )
+    assertTrue(com.example.automation.WebLinkSender.isValidJson(payload))
+    assertTrue(payload.contains("\"pairingNumber\":\"556677\""))
+    assertTrue(payload.contains("\"pairingCode\":\"556677\""))
+    assertTrue(payload.contains("\"otp\":\"482910\""))
+
+    // Endpoint matching supports {{pairingNumber}} URLs and enforces onlyOtpMessages
+    val otpEndpoint =
+      com.example.data.WebhookEndpointEntity(
+        id = 10L,
+        name = "OTP Receiver",
+        url = "https://otp.example.com/hook/{{pairingNumber}}",
+        isEnabled = true,
+        pairingEnabled = true,
+        pairingNumber = "778899",
+        onlyOtpMessages = true,
+      )
+    assertTrue(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = otpEndpoint,
+        sender = "IVAC",
+        body = "Your verification OTP is 619204",
+        simSlotIndex = 1,
+      )
+    )
+    assertFalse(
+      com.example.automation.SmsForwarder.matchesWebhookEndpoint(
+        endpoint = otpEndpoint,
+        sender = "Promo",
+        body = "Special discount offer today only!",
+        simSlotIndex = 1,
+      )
+    )
+
+    // Bilingual pairing strings check
+    listOf(com.example.ui.strings.AppStrings.Bengali, com.example.ui.strings.AppStrings.English)
+      .forEach { s ->
+        assertTrue(s.webhookPairingSectionTitle.isNotBlank())
+        assertTrue(s.webhookPairingNumberLabel.isNotBlank())
+        assertTrue(s.webhookPairingSaveBtn.isNotBlank())
+        assertTrue(String.format(s.webhookPairingActiveBadgeFormat, "556677").contains("556677"))
+      }
+  }
+
+  @Test
+  fun passwordSecurityAndBilingualAccountAuth_hashVerifyAndValidateSafely() {
+    // Email normalization & validation
+    assertEquals("user@example.com", com.example.data.PasswordSecurity.normalizeEmail("  User@Example.COM "))
+    assertTrue(com.example.data.PasswordSecurity.isValidEmail("rasel.dev+1@example.com"))
+    assertFalse(com.example.data.PasswordSecurity.isValidEmail("not-an-email"))
+    assertFalse(com.example.data.PasswordSecurity.isValidEmail("a@b"))
+
+    // Password validation & strength scoring
+    assertEquals(
+      com.example.data.PasswordValidationIssue.BLANK_ONLY,
+      com.example.data.PasswordSecurity.validatePassword("      "),
+    )
+    assertEquals(
+      com.example.data.PasswordValidationIssue.TOO_SHORT,
+      com.example.data.PasswordSecurity.validatePassword("12345"),
+    )
+    assertEquals(null, com.example.data.PasswordSecurity.validatePassword("pass123"))
+    assertEquals(0, com.example.data.PasswordSecurity.passwordStrengthScore("123"))
+    assertEquals(1, com.example.data.PasswordSecurity.passwordStrengthScore("abcdef"))
+    assertEquals(2, com.example.data.PasswordSecurity.passwordStrengthScore("secret123"))
+    assertEquals(3, com.example.data.PasswordSecurity.passwordStrengthScore("Secret@2026"))
+
+    // Salted PBKDF2 hashing produces unique salts and verifies accurately
+    val hash1 = com.example.data.PasswordSecurity.hashSecret("MyPass#2026")
+    val hash2 = com.example.data.PasswordSecurity.hashSecret("MyPass#2026")
+    assertFalse(hash1.saltHex == hash2.saltHex)
+    assertFalse(hash1.hashEncoded == hash2.hashEncoded)
+    assertFalse(hash1.hashEncoded.contains("MyPass#2026"))
+    assertTrue(
+      com.example.data.PasswordSecurity.verifySecret("MyPass#2026", hash1.saltHex, hash1.hashEncoded)
+    )
+    assertTrue(
+      com.example.data.PasswordSecurity.verifySecret("MyPass#2026", hash2.saltHex, hash2.hashEncoded)
+    )
+    assertFalse(
+      com.example.data.PasswordSecurity.verifySecret("WrongPass", hash1.saltHex, hash1.hashEncoded)
+    )
+    assertFalse(
+      com.example.data.PasswordSecurity.verifySecret("MyPass#2026", "badhex", hash1.hashEncoded)
+    )
+
+    // Recovery answer normalization ignores case & extra whitespace
+    val normalizedAnswer =
+      com.example.data.PasswordSecurity.normalizeRecoveryAnswer("  Dhaka   City ")
+    assertEquals("dhaka city", normalizedAnswer)
+    val answerHash = com.example.data.PasswordSecurity.hashSecret(normalizedAnswer)
+    assertTrue(
+      com.example.data.PasswordSecurity.verifySecret(
+        com.example.data.PasswordSecurity.normalizeRecoveryAnswer("DHAKA city"),
+        answerHash.saltHex,
+        answerHash.hashEncoded,
+      )
+    )
+
+    // Bilingual Login / Register / Password Recovery strings format cleanly
+    listOf(com.example.ui.strings.AppStrings.Bengali, com.example.ui.strings.AppStrings.English)
+      .forEach { s ->
+        assertTrue(s.authTabLogin.isNotBlank())
+        assertTrue(s.authTabRegister.isNotBlank())
+        assertTrue(s.authTabRecover.isNotBlank())
+        assertTrue(s.authCreateAccountBtn.isNotBlank())
+        assertTrue(s.authForgotPasswordBtn.isNotBlank())
+        assertTrue(s.authResetPasswordBtn.isNotBlank())
+        assertTrue(s.securityQuestionByIndex(0).isNotBlank())
+        assertTrue(s.securityQuestionByIndex(1).isNotBlank())
+        assertTrue(s.securityQuestionByIndex(2).isNotBlank())
+        assertTrue(s.securityQuestionByIndex(3).isNotBlank())
+        assertTrue(String.format(s.authErrWrongPasswordFormat, 3).contains("3"))
+        assertTrue(String.format(s.authErrWrongRecoveryFormat, 2).contains("2"))
+        assertTrue(String.format(s.authErrAccountLockedFormat, 90).contains("90"))
       }
   }
 }

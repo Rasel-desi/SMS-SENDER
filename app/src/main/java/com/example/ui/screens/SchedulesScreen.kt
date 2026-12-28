@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -61,6 +62,7 @@ import com.example.data.ScheduledMessageEntity
 import com.example.ui.MainUiState
 import com.example.ui.ScheduleFilter
 import com.example.ui.theme.AppIcons
+import com.example.ui.theme.AppSelectionStyles
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusSuccess
 import com.example.ui.theme.StatusWarning
@@ -114,22 +116,76 @@ fun SchedulesScreen(
           horizontalArrangement = Arrangement.spacedBy(8.dp),
           verticalAlignment = Alignment.CenterVertically,
         ) {
+          val isAll = uiState.scheduleFilter == ScheduleFilter.ALL
           FilterChip(
-            selected = uiState.scheduleFilter == ScheduleFilter.ALL,
+            selected = isAll,
             onClick = { onSelectFilter(ScheduleFilter.ALL) },
-            label = { Text("${strings.filterAll} (${uiState.schedules.size})") },
+            leadingIcon =
+              if (isAll) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.filterAll} (${uiState.schedules.size})",
+                fontWeight = if (isAll) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isAll),
             modifier = Modifier.testTag("filter_all_chip"),
           )
+          val isActive = uiState.scheduleFilter == ScheduleFilter.ACTIVE
           FilterChip(
-            selected = uiState.scheduleFilter == ScheduleFilter.ACTIVE,
+            selected = isActive,
             onClick = { onSelectFilter(ScheduleFilter.ACTIVE) },
-            label = { Text("${strings.filterActive} ($activeScheduleCount)") },
+            leadingIcon =
+              if (isActive) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.filterActive} ($activeScheduleCount)",
+                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isActive),
             modifier = Modifier.testTag("filter_active_chip"),
           )
+          val isSent = uiState.scheduleFilter == ScheduleFilter.SENT
           FilterChip(
-            selected = uiState.scheduleFilter == ScheduleFilter.SENT,
+            selected = isSent,
             onClick = { onSelectFilter(ScheduleFilter.SENT) },
-            label = { Text("${strings.filterSent} ($sentScheduleCount)") },
+            leadingIcon =
+              if (isSent) {
+                {
+                  Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                  )
+                }
+              } else null,
+            label = {
+              Text(
+                text = "${strings.filterSent} ($sentScheduleCount)",
+                fontWeight = if (isSent) FontWeight.Bold else FontWeight.Medium,
+              )
+            },
+            colors = AppSelectionStyles.filterChipColors(),
+            border = AppSelectionStyles.filterChipBorder(isSent),
             modifier = Modifier.testTag("filter_sent_chip"),
           )
         }
@@ -377,22 +433,26 @@ private fun ScheduleItemCard(
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
+            val resolvedChannels = schedule.resolvedChannels()
             val targetDisplay =
               when {
-                schedule.channel == com.example.data.ForwardChannel.EMAIL &&
-                  schedule.targetEmail.isNotBlank() -> schedule.targetEmail
-                schedule.channel == com.example.data.ForwardChannel.WEBHOOK &&
-                  schedule.targetWebhookUrl.isNotBlank() -> schedule.targetWebhookUrl
-                else -> PhoneUtils.formatDisplay(schedule.recipientPhone)
+                schedule.recipientPhone.isNotBlank() ->
+                  PhoneUtils.formatDisplay(schedule.recipientPhone)
+                schedule.targetEmail.isNotBlank() -> schedule.targetEmail
+                schedule.targetWebhookUrl.isNotBlank() -> schedule.targetWebhookUrl
+                else -> ""
               }
             Text(
               text =
-                listOf(targetDisplay, strings.forwardChannelLabel(schedule.channel))
+                listOf(
+                  targetDisplay,
+                  resolvedChannels.joinToString(" + ") { strings.forwardChannelLabel(it) },
+                )
                   .filter { it.isNotBlank() }
                   .joinToString(" • "),
               style = MaterialTheme.typography.bodySmall,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              maxLines = 1,
+              maxLines = 2,
               overflow = TextOverflow.Ellipsis,
             )
           }
@@ -403,6 +463,40 @@ private fun ScheduleItemCard(
           onCheckedChange = onToggle,
           modifier = Modifier.testTag("schedule_switch_${schedule.id}"),
         )
+      }
+
+      val resolvedChannelsForChips = schedule.resolvedChannels()
+      if (resolvedChannelsForChips.size > 1 || uiState.whatsAppBackgroundConfig.isActiveAndReady) {
+        androidx.compose.foundation.layout.FlowRow(
+          modifier = Modifier.fillMaxWidth(),
+          horizontalArrangement = Arrangement.spacedBy(6.dp),
+          verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+          resolvedChannelsForChips.forEach { ch ->
+            val isBgWa =
+              uiState.whatsAppBackgroundConfig.isActiveAndReady &&
+                (ch == com.example.data.ForwardChannel.WHATSAPP ||
+                  ch == com.example.data.ForwardChannel.WHATSAPP_BUSINESS)
+            Surface(
+              shape = MaterialTheme.shapes.small,
+              color =
+                if (isBgWa) StatusSuccess.copy(alpha = 0.16f)
+                else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+            ) {
+              Text(
+                text =
+                  if (isBgWa) "${strings.forwardChannelLabel(ch)} • BG"
+                  else strings.forwardChannelLabel(ch),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.SemiBold,
+                color =
+                  if (isBgWa) StatusSuccess
+                  else MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+              )
+            }
+          }
+        }
       }
 
       Surface(

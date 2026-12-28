@@ -3,6 +3,7 @@ package com.example.automation
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.example.data.PairingNumberUtils
 import com.example.data.WebUrlUtils
 import com.example.data.WebhookRequestConfig
 import java.io.OutputStreamWriter
@@ -24,13 +25,14 @@ object WebLinkSender {
   private const val READ_TIMEOUT_MS = 15_000
 
   const val EXTENSION_OTP_TEMPLATE =
-    """{"pairingCode":"{{pairingCode}}","profileName":"{{profileName}}","sender":"{{sender}}","message":"{{rawBody}}","otp":"{{otp}}","sim":{{simSlot}},"source":"{{source}}","timestamp":{{timestamp}}}"""
+    """{"pairingNumber":"{{pairingNumber}}","pairingCode":"{{pairingCode}}","profileName":"{{profileName}}","sender":"{{sender}}","message":"{{rawBody}}","otp":"{{otp}}","sim":{{simSlot}},"source":"{{source}}","timestamp":{{timestamp}}}"""
 
   const val SIMPLE_TEXT_TEMPLATE =
     """{"text":"{{message}}","from":"{{sender}}"}"""
 
   val PLACEHOLDER_TOKENS =
     listOf(
+      "{{pairingNumber}}",
       "{{pairingCode}}",
       "{{profileName}}",
       "{{otp}}",
@@ -152,7 +154,18 @@ object WebLinkSender {
       secretToken = "",
       customHeadersRaw = serializedHeaders,
       customJsonTemplate = resolvedTemplate,
+      pairingEnabled = globalConfig.pairingEnabled,
+      defaultPairingNumber = globalConfig.defaultPairingNumber,
     )
+  }
+
+  fun resolveEffectivePairingCode(
+    explicitPairingCode: String = "",
+    config: WebhookRequestConfig = WebhookRequestConfig(),
+  ): String {
+    val explicit = PairingNumberUtils.sanitize(explicitPairingCode)
+    if (explicit.isNotEmpty()) return explicit
+    return config.effectivePairingNumber
   }
 
   fun buildRequestHeaders(
@@ -162,9 +175,10 @@ object WebLinkSender {
   ): Map<String, String> {
     val headers = LinkedHashMap<String, String>()
     headers.putAll(parseCustomHeaders(config))
-    val cleanPairingCode = pairingCode.trim().replace("\r", "").replace("\n", "")
+    val cleanPairingCode = resolveEffectivePairingCode(pairingCode, config)
     if (cleanPairingCode.isNotEmpty()) {
       headers["X-Pairing-Code"] = cleanPairingCode
+      headers["X-Pairing-Number"] = cleanPairingCode
     }
     val cleanProfileName = profileName.trim().replace("\r", "").replace("\n", "")
     if (cleanProfileName.isNotEmpty()) {
@@ -178,14 +192,16 @@ object WebLinkSender {
     pairingCode: String = "",
     profileName: String = "",
   ): String {
+    val cleanPairing = PairingNumberUtils.sanitize(pairingCode)
     val encodedPairing =
-      URLEncoder.encode(pairingCode.trim(), "UTF-8").replace("+", "%20")
+      URLEncoder.encode(cleanPairing, "UTF-8").replace("+", "%20")
     val encodedProfile =
       URLEncoder.encode(profileName.trim(), "UTF-8").replace("+", "%20")
     val substituted =
       rawUrl
         .trim()
         .replace("{{pairingCode}}", encodedPairing)
+        .replace("{{pairingNumber}}", encodedPairing)
         .replace("{{profileName}}", encodedProfile)
     return WebUrlUtils.normalize(substituted)
   }
@@ -205,12 +221,14 @@ object WebLinkSender {
     timestampMillis: Long = System.currentTimeMillis(),
   ): String {
     val otp = extractOtpCode(rawBody.ifBlank { message })
+    val effectivePairing = resolveEffectivePairingCode(pairingCode, config)
     val template = config.customJsonTemplate.trim()
     if (template.isEmpty()) {
       return buildString {
         append('{')
         append("\"event\":\"").append(escapeJsonString(event)).append("\",")
-        append("\"pairingCode\":\"").append(escapeJsonString(pairingCode.trim())).append("\",")
+        append("\"pairingNumber\":\"").append(escapeJsonString(effectivePairing)).append("\",")
+        append("\"pairingCode\":\"").append(escapeJsonString(effectivePairing)).append("\",")
         append("\"profileName\":\"").append(escapeJsonString(profileName.trim())).append("\",")
         append("\"sender\":\"").append(escapeJsonString(sender)).append("\",")
         append("\"message\":\"").append(escapeJsonString(message)).append("\",")
@@ -228,7 +246,8 @@ object WebLinkSender {
 
     return template
       .replace("{{event}}", escapeJsonString(event))
-      .replace("{{pairingCode}}", escapeJsonString(pairingCode.trim()))
+      .replace("{{pairingNumber}}", escapeJsonString(effectivePairing))
+      .replace("{{pairingCode}}", escapeJsonString(effectivePairing))
       .replace("{{profileName}}", escapeJsonString(profileName.trim()))
       .replace("{{sender}}", escapeJsonString(sender))
       .replace("{{message}}", escapeJsonString(message))
@@ -242,19 +261,23 @@ object WebLinkSender {
       .replace("{{app}}", "SMS- Sender")
   }
 
-  fun previewSamplePayload(template: String): String {
+  fun previewSamplePayload(
+    template: String,
+    samplePairingNumber: String = "PAIR-101",
+  ): String {
+    val cleanPairing = PairingNumberUtils.sanitize(samplePairingNumber).ifBlank { "PAIR-101" }
     val sampleConfig = WebhookRequestConfig(customJsonTemplate = template)
     return buildPayloadJson(
       config = sampleConfig,
-      event = "extension_otp",
+      event = "webhook_otp_pairing",
       sender = "IVAC-BD",
       message = "SMS from IVAC-BD (SIM 1)\n\nYour OTP is 482910",
       rawBody = "Your OTP is 482910",
       simSlot = 1,
       source = "sms",
-      recipientName = "Profile 1 [PAIR-101]",
+      recipientName = "Profile 1 [$cleanPairing]",
       ruleName = "Profile 1",
-      pairingCode = "PAIR-101",
+      pairingCode = cleanPairing,
       profileName = "Profile 1",
       timestampMillis = 1_700_000_000_000L,
     )
@@ -290,7 +313,9 @@ object WebLinkSender {
     config: WebhookRequestConfig = WebhookRequestConfig(),
   ): WebLinkSendResult =
     withContext(Dispatchers.IO) {
-      val normalizedUrl = resolveTargetUrl(url, pairingCode = pairingCode, profileName = profileName)
+      val effectivePairing = resolveEffectivePairingCode(pairingCode, config)
+      val normalizedUrl =
+        resolveTargetUrl(url, pairingCode = effectivePairing, profileName = profileName)
       if (!WebUrlUtils.isValid(normalizedUrl)) {
         return@withContext WebLinkSendResult(
           success = false,
@@ -310,7 +335,7 @@ object WebLinkSender {
           source = source,
           recipientName = recipientName,
           ruleName = ruleName,
-          pairingCode = pairingCode,
+          pairingCode = effectivePairing,
           profileName = profileName,
           timestampMillis = timestampMillis,
         )
@@ -325,7 +350,7 @@ object WebLinkSender {
       val requestHeaders =
         buildRequestHeaders(
           config = config,
-          pairingCode = pairingCode,
+          pairingCode = effectivePairing,
           profileName = profileName,
         )
       val startedAt = System.currentTimeMillis()
