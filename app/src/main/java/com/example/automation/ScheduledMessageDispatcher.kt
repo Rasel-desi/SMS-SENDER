@@ -109,12 +109,10 @@ object ScheduledMessageDispatcher {
           val result =
             WhatsAppBackgroundSender.send(
               config = whatsAppBgConfig,
-              recipientPhone = schedule.recipientPhone,
+              phoneDigits = schedule.recipientPhone,
               messageText = schedule.messageText,
               recipientName = schedule.recipientName,
-              sender = "SMS- Sender",
               source = sourceTag,
-              ruleName = schedule.recipientName,
               timestampMillis = eventTime,
             )
           repository.insertLog(
@@ -501,7 +499,7 @@ object ScheduledMessageDispatcher {
 
   private suspend fun waitForTicketCompletion(context: Context) {
     var waited = 0L
-    while (waited < TICKET_MAX_WAIT_MS && AutoSendStateManager.peekActiveTicket(context) != null) {
+    while (waited < TICKET_MAX_WAIT_MS && AutoSendStateManager.getActiveTicket(context) != null) {
       delay(TICKET_WAIT_STEP_MS)
       waited += TICKET_WAIT_STEP_MS
     }

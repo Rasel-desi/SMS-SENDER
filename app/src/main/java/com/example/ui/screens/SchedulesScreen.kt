@@ -374,6 +374,7 @@ private fun StatPill(
   }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ScheduleItemCard(
   schedule: ScheduledMessageEntity,

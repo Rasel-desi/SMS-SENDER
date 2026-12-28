@@ -1119,12 +1119,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
       val result =
         WhatsAppBackgroundSender.send(
           config = effectiveConfig,
-          recipientPhone = normalizedPhone,
+          phoneDigits = normalizedPhone,
           messageText = effectiveMessage,
           recipientName = PhoneUtils.formatDisplay(normalizedPhone),
-          sender = "SMS- Sender",
           source = "background_wa_test",
-          ruleName = "Direct Test",
           timestampMillis = now,
         )
       repository.insertLog(

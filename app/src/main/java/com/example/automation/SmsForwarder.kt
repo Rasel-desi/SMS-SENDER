@@ -1059,12 +1059,10 @@ object SmsForwarder {
     val result =
       WhatsAppBackgroundSender.send(
         config = config,
-        recipientPhone = recipientPhone,
+        phoneDigits = recipientPhone,
         messageText = formattedText,
         recipientName = targetName,
-        sender = sender,
         source = source,
-        ruleName = ruleName,
         timestampMillis = timestamp,
       )
     repository.insertLog(
