@@ -35,8 +35,16 @@ jobs:
       - name: Prepare debug keystore and Android SDK 36.1
         env:
           DEBUG_KEYSTORE_BASE64_SECRET: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+          GOOGLE_SERVICES_JSON_SECRET: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
           set +o pipefail
+          if [ -n "$GOOGLE_SERVICES_JSON_SECRET" ] && [ ! -f app/google-services.json ]; then
+            if printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" | grep -q '"project_info"'; then
+              printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" > app/google-services.json
+            else
+              printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" | tr -d '\r\n ' | base64 -d > app/google-services.json || rm -f app/google-services.json
+            fi
+          fi
           if [ -n "$DEBUG_KEYSTORE_BASE64_SECRET" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
           elif [ -f debug.keystore.base64 ]; then

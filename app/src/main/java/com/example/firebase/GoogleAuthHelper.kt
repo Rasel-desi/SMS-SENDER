@@ -11,7 +11,6 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -54,11 +53,21 @@ sealed interface GoogleSignInResult {
 }
 
 object GoogleAuthHelper {
+  @Suppress("DiscouragedApi")
+  private fun resolveDefaultWebClientId(context: Context): String {
+    val resId =
+      context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+    return if (resId != 0) context.getString(resId).trim() else ""
+  }
+
+  private fun firebaseAuthOrNull(): FirebaseAuth? = runCatching { Firebase.auth }.getOrNull()
+
   suspend fun attemptAutoSignIn(context: Context): Boolean {
-    if (Firebase.auth.currentUser != null) return true
+    val auth = firebaseAuthOrNull() ?: return false
+    if (auth.currentUser != null) return true
     val activity = context.findActivity() ?: return false
     return try {
-      val webClientId = activity.getString(R.string.default_web_client_id)
+      val webClientId = resolveDefaultWebClientId(activity)
       if (webClientId.isBlank()) return false
 
       val credentialManager = CredentialManager.create(activity)
@@ -82,7 +91,7 @@ object GoogleAuthHelper {
       ) {
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
-        Firebase.auth.signInWithCredential(firebaseCredential).await()
+        auth.signInWithCredential(firebaseCredential).await()
         true
       } else {
         false
@@ -101,13 +110,20 @@ object GoogleAuthHelper {
   }
 
   suspend fun signInWithGoogleInteractive(context: Context): GoogleSignInResult {
+    val auth =
+      firebaseAuthOrNull()
+        ?: return GoogleSignInResult.Error(
+          "Google Sign-In is not configured in this build. Please sign in with Email & Password."
+        )
     val activity =
       context.findActivity()
         ?: return GoogleSignInResult.Error("Unable to find active Activity for Google Sign-In.")
     return try {
-      val webClientId = activity.getString(R.string.default_web_client_id)
+      val webClientId = resolveDefaultWebClientId(activity)
       if (webClientId.isBlank()) {
-        return GoogleSignInResult.Error("Missing Google Web Client ID configuration.")
+        return GoogleSignInResult.Error(
+          "Missing Google Web Client ID configuration. Please sign in with Email & Password."
+        )
       }
 
       val credentialManager = CredentialManager.create(activity)
@@ -125,7 +141,7 @@ object GoogleAuthHelper {
       ) {
         val idToken = GoogleIdTokenCredential.createFrom(credential.data).idToken
         val firebaseCredential = GoogleAuthProvider.getCredential(idToken, null)
-        val authResult = Firebase.auth.signInWithCredential(firebaseCredential).await()
+        val authResult = auth.signInWithCredential(firebaseCredential).await()
         val user = authResult.user
         if (user != null) {
           GoogleSignInResult.Success(user)
@@ -158,7 +174,7 @@ object GoogleAuthHelper {
   suspend fun signOutSafely(context: Context) {
     withContext(NonCancellable) {
       try {
-        Firebase.auth.signOut()
+        firebaseAuthOrNull()?.signOut()
       } catch (e: Exception) {
         Log.w(AUTH_TAG, "Firebase signOut failed", e)
       }

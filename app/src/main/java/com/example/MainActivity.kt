@@ -179,10 +179,10 @@ class MainActivity : ComponentActivity() {
 fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
   val context = LocalContext.current
   val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-  val auth = remember { Firebase.auth }
+  val auth = remember { runCatching { Firebase.auth }.getOrNull() }
   val currentUser by
-    remember(auth) { auth.authStateFlow() }
-      .collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    remember(auth) { auth?.authStateFlow() ?: kotlinx.coroutines.flow.flowOf(null) }
+      .collectAsStateWithLifecycle(initialValue = auth?.currentUser)
   val coroutineScope = rememberCoroutineScope()
 
   var isAuthLoading by remember { mutableStateOf(false) }
@@ -213,7 +213,7 @@ fun BartaAutoApp(viewModel: MainViewModel = viewModel()) {
   }
 
   LaunchedEffect(Unit) {
-    if (auth.currentUser == null) {
+    if (auth != null && auth.currentUser == null) {
       isAuthLoading = true
       GoogleAuthHelper.attemptAutoSignIn(context)
       isAuthLoading = false
