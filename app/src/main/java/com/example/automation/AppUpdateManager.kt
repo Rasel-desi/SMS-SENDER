@@ -27,9 +27,15 @@ object AppUpdateManager {
 
   val DEFAULT_HIDDEN_UPDATE_URL: String = com.example.BuildConfig.DEFAULT_UPDATE_URL
 
+  private const val LEGACY_BROKEN_UPDATE_HOST_PATH =
+    "mdmoniruzzamanrasel/sms-sender-updates"
+
   fun resolveEffectiveUpdateUrl(customOverrideUrl: String?): String {
     val trimmed = customOverrideUrl?.trim().orEmpty()
-    return if (trimmed.isNotBlank()) normalizeUpdateCheckUrl(trimmed) else DEFAULT_HIDDEN_UPDATE_URL
+    if (trimmed.isBlank() || trimmed.contains(LEGACY_BROKEN_UPDATE_HOST_PATH, ignoreCase = true)) {
+      return DEFAULT_HIDDEN_UPDATE_URL
+    }
+    return normalizeUpdateCheckUrl(trimmed)
   }
 
   val SAMPLE_UPDATE_JSON: String =
@@ -66,19 +72,25 @@ object AppUpdateManager {
     return normalized
   }
 
-  fun checkForUpdate(
-    rawUpdateCheckUrl: String,
-    currentVersionCode: Int,
-    currentVersionName: String,
-  ): AppUpdateState {
-    val checkUrl = normalizeUpdateCheckUrl(rawUpdateCheckUrl)
-    if (checkUrl.isBlank()) {
-      return AppUpdateState.NotConfigured
-    }
-    if (!WebUrlUtils.isValid(checkUrl)) {
-      return AppUpdateState.Error("Invalid update URL")
-    }
+  private fun deriveGithubReleasesFallback(rawUrl: String): String? {
+    val rawGhRegex =
+      Regex(
+        """^https?://raw\.githubusercontent\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/.+$""",
+        RegexOption.IGNORE_CASE,
+      )
+    val match = rawGhRegex.matchEntire(rawUrl) ?: return null
+    val owner = match.groupValues[1]
+    val repo = match.groupValues[2].removeSuffix(".git")
+    return "https://api.github.com/repos/$owner/$repo/releases/latest"
+  }
 
+  private sealed interface FetchResult {
+    data class Ok(val body: String) : FetchResult
+    data class HttpError(val code: Int) : FetchResult
+    data class NetworkError(val message: String) : FetchResult
+  }
+
+  private fun fetchJson(checkUrl: String, currentVersionName: String): FetchResult {
     var connection: HttpURLConnection? = null
     return try {
       val url = URL(checkUrl)
@@ -94,7 +106,7 @@ object AppUpdateManager {
 
       val statusCode = connection.responseCode
       if (statusCode !in 200..299) {
-        return AppUpdateState.Error("HTTP $statusCode")
+        return FetchResult.HttpError(statusCode)
       }
 
       val body =
@@ -112,30 +124,89 @@ object AppUpdateManager {
           }
           sb.toString()
         }
-
-      val parsed =
-        parseUpdateManifest(body)
-          ?: return AppUpdateState.Error("Invalid update manifest JSON")
-
-      val now = System.currentTimeMillis()
-      if (
-        isNewerVersion(
-          currentVersionCode = currentVersionCode,
-          currentVersionName = currentVersionName,
-          remoteVersionCode = parsed.versionCode,
-          remoteVersionName = parsed.versionName,
-        )
-      ) {
-        AppUpdateState.UpdateAvailable(info = parsed, checkedAtMillis = now)
-      } else {
-        AppUpdateState.UpToDate(checkedAtMillis = now)
-      }
+      FetchResult.Ok(body)
     } catch (e: Exception) {
-      AppUpdateState.Error(e.message?.take(120)?.ifBlank { "Network error" } ?: "Network error")
+      FetchResult.NetworkError(e.message?.take(120)?.ifBlank { "Network error" } ?: "Network error")
     } finally {
       try {
         connection?.disconnect()
       } catch (_: Exception) {}
+    }
+  }
+
+  fun checkForUpdate(
+    rawUpdateCheckUrl: String,
+    currentVersionCode: Int,
+    currentVersionName: String,
+  ): AppUpdateState {
+    val normalized = normalizeUpdateCheckUrl(rawUpdateCheckUrl)
+    val checkUrl =
+      if (normalized.contains(LEGACY_BROKEN_UPDATE_HOST_PATH, ignoreCase = true)) {
+        DEFAULT_HIDDEN_UPDATE_URL
+      } else {
+        normalized
+      }
+    if (checkUrl.isBlank()) {
+      return AppUpdateState.NotConfigured
+    }
+    if (!WebUrlUtils.isValid(checkUrl)) {
+      return AppUpdateState.Error("Invalid update URL")
+    }
+
+    val isGithubReleasesApi =
+      checkUrl.contains("api.github.com/repos/", ignoreCase = true) &&
+        checkUrl.contains("/releases/latest", ignoreCase = true)
+
+    val finalFetch =
+      when (val primary = fetchJson(checkUrl, currentVersionName)) {
+        is FetchResult.HttpError -> {
+          if (primary.code == 404) {
+            val fallbackUrl = deriveGithubReleasesFallback(checkUrl)
+            if (fallbackUrl != null) {
+              when (val fallback = fetchJson(fallbackUrl, currentVersionName)) {
+                is FetchResult.HttpError -> {
+                  if (fallback.code == 404) {
+                    return AppUpdateState.UpToDate(checkedAtMillis = System.currentTimeMillis())
+                  }
+                  fallback
+                }
+                else -> fallback
+              }
+            } else if (isGithubReleasesApi) {
+              return AppUpdateState.UpToDate(checkedAtMillis = System.currentTimeMillis())
+            } else {
+              primary
+            }
+          } else {
+            primary
+          }
+        }
+        else -> primary
+      }
+
+    val body =
+      when (finalFetch) {
+        is FetchResult.Ok -> finalFetch.body
+        is FetchResult.HttpError -> return AppUpdateState.Error("HTTP ${finalFetch.code}")
+        is FetchResult.NetworkError -> return AppUpdateState.Error(finalFetch.message)
+      }
+
+    val parsed =
+      parseUpdateManifest(body)
+        ?: return AppUpdateState.Error("Invalid update manifest JSON")
+
+    val now = System.currentTimeMillis()
+    return if (
+      isNewerVersion(
+        currentVersionCode = currentVersionCode,
+        currentVersionName = currentVersionName,
+        remoteVersionCode = parsed.versionCode,
+        remoteVersionName = parsed.versionName,
+      )
+    ) {
+      AppUpdateState.UpdateAvailable(info = parsed, checkedAtMillis = now)
+    } else {
+      AppUpdateState.UpToDate(checkedAtMillis = now)
     }
   }
 

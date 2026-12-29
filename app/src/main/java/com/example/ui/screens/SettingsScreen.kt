@@ -63,7 +63,6 @@ import com.example.ui.MainUiState
 import com.example.ui.components.AppUpdateCard
 import com.example.ui.components.CloudSyncCard
 import com.example.ui.components.DemoAccountCard
-import com.example.ui.components.DeveloperDetailsCard
 import com.example.ui.components.LocalEmailAccountCard
 import com.example.ui.components.WhatsAppBackgroundCard
 import com.example.ui.theme.AppIcons
@@ -690,22 +689,6 @@ fun SettingsScreen(
           onSaveUpdateUrl = onSaveUpdateCheckUrl,
           onToggleAutoCheck = onToggleAutoCheckUpdates,
           onOpenUpdateLink = onOpenAppUpdateLink,
-        )
-      }
-
-      item {
-        Text(
-          text = strings.developerSectionTitle,
-          style = MaterialTheme.typography.titleMedium,
-          modifier = Modifier.padding(top = 4.dp),
-        )
-      }
-
-      item {
-        DeveloperDetailsCard(
-          strings = strings,
-          developerInfo = uiState.developerInfo,
-          onSaveDeveloperInfo = onSaveDeveloperInfo,
         )
       }
 

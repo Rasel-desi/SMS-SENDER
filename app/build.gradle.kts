@@ -21,7 +21,7 @@ android {
     buildConfigField(
       "String",
       "DEFAULT_UPDATE_URL",
-      "\"https://raw.githubusercontent.com/mdmoniruzzamanrasel/sms-sender-updates/main/update.json\"",
+      "\"https://raw.githubusercontent.com/Rasel-desi/SMS-SENDER/main/update.json\"",
     )
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
