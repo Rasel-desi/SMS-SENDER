@@ -165,6 +165,13 @@ fun ExtensionProfilesScreen(
               }
             }
 
+            Text(
+              text = strings.extQuickSetupTip,
+              style = MaterialTheme.typography.labelMedium,
+              color = MaterialTheme.colorScheme.primary,
+              fontWeight = FontWeight.Medium,
+            )
+
             OutlinedTextField(
               value = serverUrlDraft,
               onValueChange = { serverUrlDraft = it },

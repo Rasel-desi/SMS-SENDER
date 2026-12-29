@@ -411,6 +411,13 @@ sealed class AppStrings {
   abstract val extRouteTesterNoMatch: String
   abstract val extUsingDefaultUrlBadge: String
   abstract val extOpenSettingsBtn: String
+  abstract val extReceiveLinkLabel: String
+  abstract val extReceiveLinkHint: String
+  abstract val extReceiveLinkSupporting: String
+  abstract val extProfileNameOptionalLabel: String
+  abstract val extValidationMissingCode: String
+  abstract val extValidationMissingUrl: String
+  abstract val extQuickSetupTip: String
   abstract val appUpdateSectionTitle: String
   abstract val appUpdateSubtitle: String
   abstract val currentVersionLabel: String
@@ -484,6 +491,7 @@ sealed class AppStrings {
   abstract val authSignInGoogleBtn: String
   abstract val authSigningInLabel: String
   abstract val authCancelledMsg: String
+  abstract val authCloudAutoSyncNote: String
   abstract val cloudSyncSectionTitle: String
   abstract val cloudSyncSubtitle: String
   abstract val cloudConnectedBadge: String
@@ -1267,6 +1275,14 @@ sealed class AppStrings {
     override val extRouteTesterNoMatch = "কোনো সক্রিয় প্রোফাইলের শর্ত মেলেনি"
     override val extUsingDefaultUrlBadge = "ডিফল্ট সার্ভার"
     override val extOpenSettingsBtn = "সেটিংসে যান"
+    override val extReceiveLinkLabel = "এক্সটেনশন রিসিভ লিংক (Webhook URL)"
+    override val extReceiveLinkHint = "https://your-extension.com/webhook (বা {{pairingCode}})"
+    override val extReceiveLinkSupporting = "ফাঁকা রাখলে উপরের ডিফল্ট সার্ভার লিংক ব্যবহার হবে।"
+    override val extProfileNameOptionalLabel = "প্রোফাইলের নাম (ঐচ্ছিক)"
+    override val extValidationMissingCode = "অনুগ্রহ করে এক্সটেনশনের পিয়ারিং নাম্বার/কোড লিখুন"
+    override val extValidationMissingUrl = "অনুগ্রহ করে একটি সঠিক http:// বা https:// রিসিভ লিংক দিন"
+    override val extQuickSetupTip =
+      "এক্সটেনশনের রিসিভ লিংক ও পিয়ারিং নাম্বার বসিয়ে সেভ করলেই OTP অটো চলে যাবে।"
     override val appUpdateSectionTitle = "অ্যাপ আপডেট"
     override val appUpdateSubtitle =
       "অ্যাপের নতুন ভার্সন এলে এখান থেকেই চেক করে সরাসরি আপডেট ডাউনলোড ও ইনস্টল করতে পারবেন।"
@@ -1346,6 +1362,8 @@ sealed class AppStrings {
     override val authSignInGoogleBtn = "Google দিয়ে সাইন ইন করুন"
     override val authSigningInLabel = "সাইন ইন হচ্ছে..."
     override val authCancelledMsg = "সাইন ইন বাতিল করা হয়েছে। এগিয়ে যেতে আপনার Google অ্যাকাউন্ট নির্বাচন করুন।"
+    override val authCloudAutoSyncNote =
+      "Google দিয়ে সাইন ইন করলে আপনার সকল নিয়ম, পিয়ারিং নাম্বার, এক্সটেনশন প্রোফাইল ও কন্টাক্ট মূল ক্লাউড সার্ভারে অটো সেভ হবে এবং অ্যাপ নতুন করে ইন্সটল করলেও অটো ফিরে আসবে। ইমেইল/পাসওয়ার্ড শুধু এই ফোনে লোকালি থাকে।"
     override val cloudSyncSectionTitle = "Firebase ক্লাউড সিঙ্ক ও অ্যাকাউন্ট"
     override val cloudSyncSubtitle =
       "আপনার SMS নিয়ম, OTP প্রোফাইল এবং কন্টাক্টগুলো ক্লাউডে ব্যাকআপ রাখুন বা অন্য ফোনে রিস্টোর করুন।"
@@ -2054,6 +2072,14 @@ sealed class AppStrings {
     override val extRouteTesterNoMatch = "No active extension profile matched"
     override val extUsingDefaultUrlBadge = "Default URL"
     override val extOpenSettingsBtn = "Open Settings"
+    override val extReceiveLinkLabel = "Extension Receive Link (Webhook URL)"
+    override val extReceiveLinkHint = "https://your-extension.com/webhook (supports {{pairingCode}})"
+    override val extReceiveLinkSupporting = "Leave blank to use the default server URL above."
+    override val extProfileNameOptionalLabel = "Profile Name (optional)"
+    override val extValidationMissingCode = "Please enter the extension's pairing number/code"
+    override val extValidationMissingUrl = "Please enter a valid http:// or https:// receive link"
+    override val extQuickSetupTip =
+      "Paste your extension receive link & pairing number — OTPs auto-forward immediately."
     override val appUpdateSectionTitle = "App Updates"
     override val appUpdateSubtitle =
       "Check for new app releases directly inside the app and download updates without uninstalling."
@@ -2133,6 +2159,8 @@ sealed class AppStrings {
     override val authSignInGoogleBtn = "Sign in with Google"
     override val authSigningInLabel = "Signing in..."
     override val authCancelledMsg = "Sign-in was cancelled. Please select a Google account to continue."
+    override val authCloudAutoSyncNote =
+      "Signing in with Google automatically saves all rules, pairing numbers, extension profiles & contacts to the cloud server and restores them after reinstall. Email/Password stays local on this device."
     override val cloudSyncSectionTitle = "Firebase Cloud Sync & Account"
     override val cloudSyncSubtitle =
       "Back up your SMS rules, extension OTP profiles, and contacts to the cloud or restore them anytime."

@@ -12,11 +12,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -34,11 +37,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.automation.WebLinkSender
 import com.example.data.ExtensionProfileEntity
+import com.example.data.PairingNumberUtils
 import com.example.data.SimSlotFilter
+import com.example.data.WebUrlUtils
 import com.example.ui.strings.AppStrings
+import com.example.ui.theme.AppIcons
 import com.example.ui.theme.AppSelectionStyles
+import java.net.URI
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -61,11 +70,11 @@ fun ExtensionProfileSheet(
   ) -> Unit,
 ) {
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-  var profileName by remember(editingProfile) { mutableStateOf(editingProfile?.profileName.orEmpty()) }
-  var pairingCode by remember(editingProfile) { mutableStateOf(editingProfile?.pairingCode.orEmpty()) }
   var webhookUrl by remember(editingProfile) { mutableStateOf(editingProfile?.webhookUrl.orEmpty()) }
+  var pairingCode by remember(editingProfile) { mutableStateOf(editingProfile?.pairingCode.orEmpty()) }
+  var profileName by remember(editingProfile) { mutableStateOf(editingProfile?.profileName.orEmpty()) }
   var simSlotFilter by remember(editingProfile) {
-    mutableStateOf(editingProfile?.simSlotFilter ?: SimSlotFilter.SIM_1)
+    mutableStateOf(editingProfile?.simSlotFilter ?: SimSlotFilter.ALL)
   }
   var senderFilter by remember(editingProfile) { mutableStateOf(editingProfile?.senderFilter.orEmpty()) }
   var keywordFilter by remember(editingProfile) { mutableStateOf(editingProfile?.keywordFilter.orEmpty()) }
@@ -95,28 +104,72 @@ fun ExtensionProfileSheet(
         fontWeight = FontWeight.Bold,
       )
 
+      Text(
+        text = strings.extQuickSetupTip,
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+      )
+
+      OutlinedTextField(
+        value = webhookUrl,
+        onValueChange = {
+          webhookUrl = it
+          errorText = null
+        },
+        label = { Text(strings.extReceiveLinkLabel) },
+        placeholder = {
+          Text(defaultServerUrl.ifBlank { strings.extReceiveLinkHint })
+        },
+        leadingIcon = {
+          Icon(
+            imageVector = AppIcons.Public,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+          )
+        },
+        supportingText = {
+          Text(
+            if (defaultServerUrl.isNotBlank() && webhookUrl.isBlank()) {
+              strings.extReceiveLinkSupporting
+            } else {
+              strings.extReceiveLinkHint
+            }
+          )
+        },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("ext_profile_webhook_input"),
+      )
+
+      OutlinedTextField(
+        value = pairingCode,
+        onValueChange = {
+          pairingCode = PairingNumberUtils.sanitize(it)
+          errorText = null
+        },
+        label = { Text(strings.extPairingCodeLabel) },
+        placeholder = { Text(strings.extPairingCodeHint) },
+        leadingIcon = {
+          Icon(
+            imageVector = AppIcons.Key,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+          )
+        },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().testTag("ext_pairing_code_input"),
+      )
+
       OutlinedTextField(
         value = profileName,
         onValueChange = {
           profileName = it
           errorText = null
         },
-        label = { Text(strings.extProfileNameLabel) },
+        label = { Text(strings.extProfileNameOptionalLabel) },
         placeholder = { Text(strings.extProfileNameHint) },
         singleLine = true,
         modifier = Modifier.fillMaxWidth().testTag("ext_profile_name_input"),
-      )
-
-      OutlinedTextField(
-        value = pairingCode,
-        onValueChange = {
-          pairingCode = it
-          errorText = null
-        },
-        label = { Text(strings.extPairingCodeLabel) },
-        placeholder = { Text(strings.extPairingCodeHint) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("ext_pairing_code_input"),
       )
 
       Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -130,9 +183,9 @@ fun ExtensionProfileSheet(
           verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
           listOf(
+            SimSlotFilter.ALL,
             SimSlotFilter.SIM_1,
             SimSlotFilter.SIM_2,
-            SimSlotFilter.ALL,
             SimSlotFilter.WHATSAPP,
           ).forEach { slot ->
             val isSelected = simSlotFilter == slot
@@ -202,20 +255,6 @@ fun ExtensionProfileSheet(
         modifier = Modifier.fillMaxWidth().testTag("ext_profile_keyword_input"),
       )
 
-      OutlinedTextField(
-        value = webhookUrl,
-        onValueChange = { webhookUrl = it },
-        label = { Text(strings.extProfileWebhookOptionalLabel) },
-        placeholder = {
-          Text(
-            defaultServerUrl.ifBlank { strings.extDefaultServerUrlHint }
-          )
-        },
-        supportingText = { Text(strings.extProfileWebhookOptionalHint) },
-        singleLine = true,
-        modifier = Modifier.fillMaxWidth().testTag("ext_profile_webhook_input"),
-      )
-
       if (errorText != null) {
         Text(
           text = errorText.orEmpty(),
@@ -236,15 +275,37 @@ fun ExtensionProfileSheet(
         }
         Button(
           onClick = {
-            if (profileName.trim().isBlank() || pairingCode.trim().isBlank()) {
-              errorText = strings.extValidationMissingNameOrCode
+            val cleanCode = PairingNumberUtils.sanitize(pairingCode)
+            if (cleanCode.isBlank()) {
+              errorText = strings.extValidationMissingCode
               return@Button
             }
+            val normalizedCustomUrl =
+              if (webhookUrl.isNotBlank()) WebUrlUtils.normalize(webhookUrl) else ""
+            val effectiveRawUrl = normalizedCustomUrl.ifBlank { defaultServerUrl.trim() }
+            val resolvedForCheck =
+              WebLinkSender.resolveTargetUrl(
+                rawUrl = effectiveRawUrl,
+                pairingCode = cleanCode,
+                profileName = profileName.trim().ifBlank { "OTP Extension" },
+              )
+            if (!WebUrlUtils.isValid(resolvedForCheck)) {
+              errorText = strings.extValidationMissingUrl
+              return@Button
+            }
+            val derivedName =
+              profileName.trim().ifBlank {
+                runCatching { URI(WebUrlUtils.normalize(effectiveRawUrl)).host }
+                  .getOrNull()
+                  ?.takeIf { it.isNotBlank() }
+                  ?.let { "OTP • $it" }
+                  ?: "OTP • $cleanCode"
+              }
             onSave(
               editingProfile?.id ?: 0L,
-              profileName.trim(),
-              pairingCode.trim(),
-              webhookUrl.trim(),
+              derivedName,
+              cleanCode,
+              normalizedCustomUrl,
               simSlotFilter,
               senderFilter.trim(),
               keywordFilter.trim(),

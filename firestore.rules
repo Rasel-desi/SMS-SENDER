@@ -103,6 +103,9 @@ service cloud.firestore {
           'viberPhone',
           'targetEmail',
           'targetWebhookUrl',
+          'webhookPairingEnabled',
+          'webhookPairingNumber',
+          'webhookOnlyOtp',
           'telegramHandle',
           'senderFilter',
           'keywordFilter',
@@ -134,6 +137,9 @@ service cloud.firestore {
         && isStringLen(incoming().viberPhone, 0, 40)
         && isStringLen(incoming().targetEmail, 0, 180)
         && isStringLen(incoming().targetWebhookUrl, 0, 500)
+        && incoming().webhookPairingEnabled is bool
+        && isStringLen(incoming().webhookPairingNumber, 0, 80)
+        && incoming().webhookOnlyOtp is bool
         && isStringLen(incoming().telegramHandle, 0, 100)
         && isStringLen(incoming().senderFilter, 0, 250)
         && isStringLen(incoming().keywordFilter, 0, 250)
@@ -166,6 +172,35 @@ service cloud.firestore {
         && isValidSimSlotFilter(incoming().simSlotFilter)
         && isStringLen(incoming().senderFilter, 0, 250)
         && isStringLen(incoming().keywordFilter, 0, 250)
+        && incoming().onlyOtpMessages is bool
+        && incoming().enabled is bool
+        && isValidTimestamp(incoming().createdAt)
+        && isValidTimestamp(incoming().updatedAt);
+    }
+
+    function isValidCloudWebhookEndpoint(userId) {
+      return incoming().keys().hasOnly([
+          'userId',
+          'name',
+          'url',
+          'simSlotFilter',
+          'senderFilter',
+          'keywordFilter',
+          'pairingEnabled',
+          'pairingNumber',
+          'onlyOtpMessages',
+          'enabled',
+          'createdAt',
+          'updatedAt'
+        ])
+        && incoming().userId == userId
+        && isStringLen(incoming().name, 1, 120)
+        && isStringLen(incoming().url, 0, 500)
+        && isValidSimSlotFilter(incoming().simSlotFilter)
+        && isStringLen(incoming().senderFilter, 0, 250)
+        && isStringLen(incoming().keywordFilter, 0, 250)
+        && incoming().pairingEnabled is bool
+        && isStringLen(incoming().pairingNumber, 0, 80)
         && incoming().onlyOtpMessages is bool
         && incoming().enabled is bool
         && isValidTimestamp(incoming().createdAt)
@@ -249,6 +284,9 @@ service cloud.firestore {
             'viberPhone',
             'targetEmail',
             'targetWebhookUrl',
+            'webhookPairingEnabled',
+            'webhookPairingNumber',
+            'webhookOnlyOtp',
             'telegramHandle',
             'senderFilter',
             'keywordFilter',
@@ -276,6 +314,29 @@ service cloud.firestore {
             'simSlotFilter',
             'senderFilter',
             'keywordFilter',
+            'onlyOtpMessages',
+            'enabled',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId);
+      }
+
+      match /webhook_endpoints/{endpointId} {
+        allow get, list: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidId(endpointId) && isValidCloudWebhookEndpoint(userId);
+        allow update: if isOwner(userId)
+          && isValidId(endpointId)
+          && isValidCloudWebhookEndpoint(userId)
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name',
+            'url',
+            'simSlotFilter',
+            'senderFilter',
+            'keywordFilter',
+            'pairingEnabled',
+            'pairingNumber',
             'onlyOtpMessages',
             'enabled',
             'updatedAt'

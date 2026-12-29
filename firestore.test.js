@@ -56,6 +56,9 @@ function validCloudRule(uid, ts = pastTimestamp(10000)) {
     viberPhone: "",
     targetEmail: "",
     targetWebhookUrl: "https://example.com/webhook",
+    webhookPairingEnabled: true,
+    webhookPairingNumber: "PAIR-101",
+    webhookOnlyOtp: true,
     telegramHandle: "",
     senderFilter: "bKash",
     keywordFilter: "OTP",
@@ -77,6 +80,23 @@ function validExtensionProfile(uid, ts = pastTimestamp(10000)) {
     simSlotFilter: "SIM_1",
     senderFilter: "bKash",
     keywordFilter: "OTP",
+    onlyOtpMessages: true,
+    enabled: true,
+    createdAt: ts,
+    updatedAt: ts,
+  };
+}
+
+function validWebhookEndpoint(uid, ts = pastTimestamp(10000)) {
+  return {
+    userId: uid,
+    name: "Extension Webhook",
+    url: "https://example.com/api/otp",
+    simSlotFilter: "ALL",
+    senderFilter: "",
+    keywordFilter: "OTP",
+    pairingEnabled: true,
+    pairingNumber: "482910",
     onlyOtpMessages: true,
     enabled: true,
     createdAt: ts,
@@ -328,3 +348,44 @@ test("Extension profiles & contacts: owner CRUD and cross-user isolation enforce
       .get()
   );
 });
+
+test("Webhook endpoints: owner CRUD succeeds and cross-user/ghost fields fail", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const aliceWebhooks = aliceDb
+    .collection("users")
+    .doc(ALICE_UID)
+    .collection("webhook_endpoints");
+
+  await assertSucceeds(aliceWebhooks.get());
+  await assertSucceeds(
+    aliceWebhooks.doc("webhook_1").set(validWebhookEndpoint(ALICE_UID))
+  );
+  await assertSucceeds(
+    aliceWebhooks.doc("webhook_1").update({
+      pairingNumber: "998877",
+      onlyOtpMessages: false,
+      updatedAt: pastTimestamp(1000),
+    })
+  );
+
+  // Reject ghost field
+  await assertFails(
+    aliceWebhooks.doc("webhook_bad").set({
+      ...validWebhookEndpoint(ALICE_UID),
+      secretToken: "nope",
+    })
+  );
+
+  // Reject cross-user access
+  await assertFails(
+    bobDb
+      .collection("users")
+      .doc(ALICE_UID)
+      .collection("webhook_endpoints")
+      .get()
+  );
+
+  await assertSucceeds(aliceWebhooks.doc("webhook_1").delete());
+});
+

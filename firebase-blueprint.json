@@ -78,6 +78,9 @@
         "viberPhone": { "type": "string" },
         "targetEmail": { "type": "string" },
         "targetWebhookUrl": { "type": "string" },
+        "webhookPairingEnabled": { "type": "boolean" },
+        "webhookPairingNumber": { "type": "string" },
+        "webhookOnlyOtp": { "type": "boolean" },
         "telegramHandle": { "type": "string" },
         "senderFilter": { "type": "string" },
         "keywordFilter": { "type": "string" },
@@ -110,6 +113,9 @@
         "viberPhone",
         "targetEmail",
         "targetWebhookUrl",
+        "webhookPairingEnabled",
+        "webhookPairingNumber",
+        "webhookOnlyOtp",
         "telegramHandle",
         "senderFilter",
         "keywordFilter",
@@ -146,6 +152,39 @@
         "simSlotFilter",
         "senderFilter",
         "keywordFilter",
+        "onlyOtpMessages",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CloudWebhookEndpoint": {
+      "title": "CloudWebhookEndpoint",
+      "description": "Cloud-synced standalone HTTP POST webhook endpoint with pairing number.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "url": { "type": "string" },
+        "simSlotFilter": { "type": "string", "enum": ["ALL", "SIM_1", "SIM_2", "WHATSAPP"] },
+        "senderFilter": { "type": "string" },
+        "keywordFilter": { "type": "string" },
+        "pairingEnabled": { "type": "boolean" },
+        "pairingNumber": { "type": "string" },
+        "onlyOtpMessages": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "name",
+        "url",
+        "simSlotFilter",
+        "senderFilter",
+        "keywordFilter",
+        "pairingEnabled",
+        "pairingNumber",
         "onlyOtpMessages",
         "enabled",
         "createdAt",
@@ -211,6 +250,10 @@
     "/users/{userId}/extension_profiles/{profileId}": {
       "schema": { "$ref": "#/entities/CloudExtensionProfile" },
       "description": "Per-user cloud-backed multi-profile OTP browser extension routes."
+    },
+    "/users/{userId}/webhook_endpoints/{endpointId}": {
+      "schema": { "$ref": "#/entities/CloudWebhookEndpoint" },
+      "description": "Per-user cloud-backed HTTP POST webhook endpoints with pairing number."
     },
     "/users/{userId}/cloud_contacts/{contactId}": {
       "schema": { "$ref": "#/entities/CloudContact" },

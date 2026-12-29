@@ -6,6 +6,7 @@ import com.example.data.ForwardChannel
 import com.example.data.RecipientEntity
 import com.example.data.SimSlotFilter
 import com.example.data.SmsForwardRuleEntity
+import com.example.data.WebhookEndpointEntity
 import com.example.data.WhatsAppType
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
@@ -73,6 +74,9 @@ data class CloudSmsRule(
   val viberPhone: String = "",
   val targetEmail: String = "",
   val targetWebhookUrl: String = "",
+  val webhookPairingEnabled: Boolean = false,
+  val webhookPairingNumber: String = "",
+  val webhookOnlyOtp: Boolean = false,
   val telegramHandle: String = "",
   val senderFilter: String = "",
   val keywordFilter: String = "",
@@ -121,6 +125,9 @@ data class CloudSmsRule(
       "viberPhone" to viberPhone.trim().take(40),
       "targetEmail" to targetEmail.trim().take(180),
       "targetWebhookUrl" to targetWebhookUrl.trim().take(500),
+      "webhookPairingEnabled" to webhookPairingEnabled,
+      "webhookPairingNumber" to webhookPairingNumber.trim().take(80),
+      "webhookOnlyOtp" to webhookOnlyOtp,
       "telegramHandle" to telegramHandle.trim().take(100),
       "senderFilter" to senderFilter.trim().take(250),
       "keywordFilter" to keywordFilter.trim().take(250),
@@ -154,6 +161,9 @@ data class CloudSmsRule(
       viberPhone = viberPhone,
       targetEmail = targetEmail,
       targetWebhookUrl = targetWebhookUrl,
+      webhookPairingEnabled = webhookPairingEnabled,
+      webhookPairingNumber = webhookPairingNumber,
+      webhookOnlyOtp = webhookOnlyOtp,
       telegramHandle = telegramHandle,
       senderFilter = senderFilter,
       keywordFilter = keywordFilter,
@@ -218,6 +228,67 @@ data class CloudExtensionProfile(
         SimSlotFilter.entries.firstOrNull { it.name == simSlotFilter } ?: SimSlotFilter.ALL,
       senderFilter = senderFilter,
       keywordFilter = keywordFilter,
+      onlyOtpMessages = onlyOtpMessages,
+      isEnabled = enabled,
+    )
+}
+
+@Keep
+@IgnoreExtraProperties
+data class CloudWebhookEndpoint(
+  @DocumentId val id: String = "",
+  val userId: String = "",
+  val name: String = "",
+  val url: String = "",
+  val simSlotFilter: String = SimSlotFilter.ALL.name,
+  val senderFilter: String = "",
+  val keywordFilter: String = "",
+  val pairingEnabled: Boolean = false,
+  val pairingNumber: String = "",
+  val onlyOtpMessages: Boolean = false,
+  val enabled: Boolean = true,
+  @com.google.firebase.firestore.ServerTimestamp val createdAt: Timestamp? = null,
+  @com.google.firebase.firestore.ServerTimestamp val updatedAt: Timestamp? = null,
+) {
+  fun toCreateMap(ownerUid: String): Map<String, Any> =
+    toMutableFields() +
+      mapOf(
+        "userId" to ownerUid.take(128),
+        "createdAt" to FieldValue.serverTimestamp(),
+        "updatedAt" to FieldValue.serverTimestamp(),
+      )
+
+  fun toUpdateMap(): Map<String, Any> =
+    toMutableFields() + mapOf("updatedAt" to FieldValue.serverTimestamp())
+
+  private fun toMutableFields(): Map<String, Any> {
+    val safeSimSlot =
+      SimSlotFilter.entries.firstOrNull { it.name == simSlotFilter }?.name
+        ?: SimSlotFilter.ALL.name
+    return mapOf(
+      "name" to name.trim().ifBlank { "Webhook" }.take(120),
+      "url" to url.trim().take(500),
+      "simSlotFilter" to safeSimSlot,
+      "senderFilter" to senderFilter.trim().take(250),
+      "keywordFilter" to keywordFilter.trim().take(250),
+      "pairingEnabled" to pairingEnabled,
+      "pairingNumber" to pairingNumber.trim().take(80),
+      "onlyOtpMessages" to onlyOtpMessages,
+      "enabled" to enabled,
+    )
+  }
+
+  fun toLocalEntity(): WebhookEndpointEntity =
+    WebhookEndpointEntity(
+      id = 0L,
+      name = name.ifBlank { "Webhook" },
+      url = url,
+      simSlotFilter =
+        SimSlotFilter.entries.firstOrNull { it.name == simSlotFilter } ?: SimSlotFilter.ALL,
+      senderFilter = senderFilter,
+      keywordFilter = keywordFilter,
+      pairingEnabled = pairingEnabled,
+      pairingNumber = pairingNumber,
       onlyOtpMessages = onlyOtpMessages,
       isEnabled = enabled,
     )
@@ -311,6 +382,9 @@ fun SmsForwardRuleEntity.toCloudRule(userId: String): CloudSmsRule =
     viberPhone = viberPhone,
     targetEmail = targetEmail,
     targetWebhookUrl = targetWebhookUrl,
+    webhookPairingEnabled = webhookPairingEnabled,
+    webhookPairingNumber = webhookPairingNumber,
+    webhookOnlyOtp = webhookOnlyOtp,
     telegramHandle = telegramHandle,
     senderFilter = senderFilter,
     keywordFilter = keywordFilter,
@@ -330,6 +404,21 @@ fun ExtensionProfileEntity.toCloudProfile(userId: String): CloudExtensionProfile
     simSlotFilter = simSlotFilter.name,
     senderFilter = senderFilter,
     keywordFilter = keywordFilter,
+    onlyOtpMessages = onlyOtpMessages,
+    enabled = isEnabled,
+  )
+
+fun WebhookEndpointEntity.toCloudEndpoint(userId: String): CloudWebhookEndpoint =
+  CloudWebhookEndpoint(
+    id = "webhook_$id",
+    userId = userId,
+    name = name,
+    url = url,
+    simSlotFilter = simSlotFilter.name,
+    senderFilter = senderFilter,
+    keywordFilter = keywordFilter,
+    pairingEnabled = pairingEnabled,
+    pairingNumber = pairingNumber,
     onlyOtpMessages = onlyOtpMessages,
     enabled = isEnabled,
   )

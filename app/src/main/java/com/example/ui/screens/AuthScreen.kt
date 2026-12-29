@@ -635,6 +635,13 @@ fun AuthScreen(
               }
             }
 
+            Text(
+              text = strings.authCloudAutoSyncNote,
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            )
+
             // Expandable Quick Demo Email Section (preserves Demo Email Login cleanly)
             Surface(
               onClick = { showDemoSection = !showDemoSection },

@@ -1276,6 +1276,7 @@ private fun AuthenticatedBartaAutoApp(
                     defaultExtensionWebhookUrl = uiState.defaultExtensionWebhookUrl,
                     updateCheckUrl = uiState.updateCheckUrl,
                     defaultCountryCode = uiState.defaultCountryCode,
+                    webhookEndpoints = uiState.webhookEndpoints,
                     successMessageFormatter = { r, p, c ->
                       String.format(strings.cloudBackupSuccessFormat, r, p, c)
                     },

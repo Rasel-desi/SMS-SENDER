@@ -47,12 +47,16 @@ jobs:
               printf '%s' "$GOOGLE_SERVICES_JSON_SECRET" | tr -d '\r\n ' | base64 -d > app/google-services.json || rm -f app/google-services.json
             fi
           fi
+          if [ ! -f app/google-services.json ]; then
+            echo "::warning::app/google-services.json is missing! Google Sign-In and Firebase Cloud Sync will be disabled in this APK. Commit app/google-services.json or set the GOOGLE_SERVICES_JSON repository secret."
+          fi
           if [ -n "$DEBUG_KEYSTORE_BASE64_SECRET" ]; then
             printf '%s' "$DEBUG_KEYSTORE_BASE64_SECRET" | tr -d '\r\n ' | base64 -d > debug.keystore
           elif [ -f debug.keystore.base64 ]; then
             tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
           fi
           if [ ! -s debug.keystore ]; then
+            echo "::warning::No debug keystore provided! Generating a new random debug.keystore — Google Sign-In SHA-1 verification will fail unless you set DEBUG_KEYSTORE_BASE64 secret."
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \

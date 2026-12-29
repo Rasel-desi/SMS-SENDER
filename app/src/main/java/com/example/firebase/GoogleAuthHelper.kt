@@ -113,7 +113,7 @@ object GoogleAuthHelper {
     val auth =
       firebaseAuthOrNull()
         ?: return GoogleSignInResult.Error(
-          "Google Sign-In is not configured in this build. Please sign in with Email & Password."
+          "Google Sign-In is not configured in this build (missing app/google-services.json or matching SHA-1 keystore). Add GOOGLE_SERVICES_JSON & DEBUG_KEYSTORE_BASE64 in GitHub Secrets and rebuild, or use local Email & Password."
         )
     val activity =
       context.findActivity()
@@ -122,7 +122,7 @@ object GoogleAuthHelper {
       val webClientId = resolveDefaultWebClientId(activity)
       if (webClientId.isBlank()) {
         return GoogleSignInResult.Error(
-          "Missing Google Web Client ID configuration. Please sign in with Email & Password."
+          "Missing Google Web Client ID (default_web_client_id). Add app/google-services.json (or GOOGLE_SERVICES_JSON secret) and rebuild, or use local Email & Password."
         )
       }
 

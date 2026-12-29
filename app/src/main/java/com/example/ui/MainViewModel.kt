@@ -886,9 +886,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     existingLastForwardedAt: Long? = null,
   ) {
     val cleanName = profileName.trim()
-    val cleanCode = pairingCode.trim()
+    val cleanCode = PairingNumberUtils.sanitize(pairingCode)
     if (cleanName.isBlank() || cleanCode.isBlank()) return
-    val cleanUrl = if (webhookUrl.isNotBlank()) webhookUrl.trim() else ""
+    val cleanUrl = if (webhookUrl.isNotBlank()) WebUrlUtils.normalize(webhookUrl) else ""
     viewModelScope.launch {
       repository.saveExtensionProfile(
         ExtensionProfileEntity(

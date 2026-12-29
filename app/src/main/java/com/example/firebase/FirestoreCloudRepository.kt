@@ -5,6 +5,7 @@ import com.example.R
 import com.example.data.ExtensionProfileEntity
 import com.example.data.RecipientEntity
 import com.example.data.SmsForwardRuleEntity
+import com.example.data.WebhookEndpointEntity
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -20,6 +21,7 @@ data class CloudBackupSummary(
   val rulesCount: Int,
   val profilesCount: Int,
   val contactsCount: Int,
+  val webhookEndpointsCount: Int = 0,
 )
 
 data class CloudRestorePayload(
@@ -27,6 +29,7 @@ data class CloudRestorePayload(
   val rules: List<CloudSmsRule>,
   val profiles: List<CloudExtensionProfile>,
   val contacts: List<CloudContact>,
+  val webhookEndpoints: List<CloudWebhookEndpoint> = emptyList(),
 )
 
 class FirestoreCloudRepository(
@@ -54,6 +57,9 @@ class FirestoreCloudRepository(
   private fun profilesCollection(userId: String) = userDoc(userId).collection("extension_profiles")
 
   private fun contactsCollection(userId: String) = userDoc(userId).collection("cloud_contacts")
+
+  private fun webhookEndpointsCollection(userId: String) =
+    userDoc(userId).collection("webhook_endpoints")
 
   fun observeUserProfile(userId: String): Flow<UserCloudProfile?> =
     userDoc(userId)
@@ -99,6 +105,16 @@ class FirestoreCloudRepository(
         )
       }
 
+  fun observeCloudWebhookEndpoints(userId: String): Flow<List<CloudWebhookEndpoint>> =
+    webhookEndpointsCollection(userId)
+      .snapshots()
+      .map { snap ->
+        snap.toObjects(
+          CloudWebhookEndpoint::class.java,
+          DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+        )
+      }
+
   suspend fun saveUserProfile(
     userId: String,
     profile: UserCloudProfile,
@@ -126,6 +142,7 @@ class FirestoreCloudRepository(
     rules: List<SmsForwardRuleEntity>,
     extensionProfiles: List<ExtensionProfileEntity>,
     contacts: List<RecipientEntity>,
+    webhookEndpoints: List<WebhookEndpointEntity> = emptyList(),
   ): Result<CloudBackupSummary> =
     try {
       val uid = requireAuthorizedUid(userId)
@@ -174,7 +191,26 @@ class FirestoreCloudRepository(
         profilesCollection(uid).document(staleId).delete().await()
       }
 
-      // 4. Sync Contacts
+      // 4. Sync Webhook Endpoints
+      val existingWebhookIds =
+        webhookEndpointsCollection(uid).get().await().documents.map { it.id }.toSet()
+      val targetWebhookIds = mutableSetOf<String>()
+      for (endpoint in webhookEndpoints) {
+        val docId = "webhook_${endpoint.id}"
+        targetWebhookIds.add(docId)
+        val cloudEndpoint = endpoint.toCloudEndpoint(uid)
+        val ref = webhookEndpointsCollection(uid).document(docId)
+        if (docId in existingWebhookIds) {
+          ref.update(cloudEndpoint.toUpdateMap()).await()
+        } else {
+          ref.set(cloudEndpoint.toCreateMap(uid)).await()
+        }
+      }
+      for (staleId in existingWebhookIds - targetWebhookIds) {
+        webhookEndpointsCollection(uid).document(staleId).delete().await()
+      }
+
+      // 5. Sync Contacts
       val existingContactIds = contactsCollection(uid).get().await().documents.map { it.id }.toSet()
       val targetContactIds = mutableSetOf<String>()
       for (contact in contacts) {
@@ -197,6 +233,7 @@ class FirestoreCloudRepository(
           rulesCount = rules.size,
           profilesCount = extensionProfiles.size,
           contactsCount = contacts.size,
+          webhookEndpointsCount = webhookEndpoints.size,
         )
       )
     } catch (e: CancellationException) {
@@ -235,6 +272,14 @@ class FirestoreCloudRepository(
             CloudExtensionProfile::class.java,
             DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
           )
+      val webhookEndpoints =
+        webhookEndpointsCollection(uid)
+          .get()
+          .await()
+          .toObjects(
+            CloudWebhookEndpoint::class.java,
+            DocumentSnapshot.ServerTimestampBehavior.ESTIMATE,
+          )
       val contacts =
         contactsCollection(uid)
           .get()
@@ -250,6 +295,7 @@ class FirestoreCloudRepository(
           rules = rules,
           profiles = profiles,
           contacts = contacts,
+          webhookEndpoints = webhookEndpoints,
         )
       )
     } catch (e: CancellationException) {
