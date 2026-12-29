@@ -29,10 +29,16 @@ object AppUpdateManager {
 
   private const val LEGACY_BROKEN_UPDATE_HOST_PATH =
     "mdmoniruzzamanrasel/sms-sender-updates"
+  private const val LEGACY_STATIC_MANIFEST_PATH =
+    "raw.githubusercontent.com/rasel-desi/sms-sender/main/update.json"
+
+  private fun isLegacyDefaultUrl(url: String): Boolean =
+    url.contains(LEGACY_BROKEN_UPDATE_HOST_PATH, ignoreCase = true) ||
+      url.contains(LEGACY_STATIC_MANIFEST_PATH, ignoreCase = true)
 
   fun resolveEffectiveUpdateUrl(customOverrideUrl: String?): String {
     val trimmed = customOverrideUrl?.trim().orEmpty()
-    if (trimmed.isBlank() || trimmed.contains(LEGACY_BROKEN_UPDATE_HOST_PATH, ignoreCase = true)) {
+    if (trimmed.isBlank() || isLegacyDefaultUrl(trimmed)) {
       return DEFAULT_HIDDEN_UPDATE_URL
     }
     return normalizeUpdateCheckUrl(trimmed)
@@ -53,7 +59,7 @@ object AppUpdateManager {
   /**
    * Normalizes user-entered URLs. Also automatically converts standard GitHub repository
    * URLs (e.g. `https://github.com/user/repo` or `.../releases`) into the GitHub Latest
-   * Release JSON API endpoint so users can simply paste their GitHub repo URL.
+   * Release JSON API endpoint, and `github.com/.../blob/...` URLs into raw file URLs.
    */
   fun normalizeUpdateCheckUrl(rawUrl: String): String {
     val normalized = WebUrlUtils.normalize(rawUrl)
@@ -68,6 +74,19 @@ object AppUpdateManager {
       val owner = match.groupValues[1]
       val repo = match.groupValues[2].removeSuffix(".git")
       return "https://api.github.com/repos/$owner/$repo/releases/latest"
+    }
+    val ghBlobRegex =
+      Regex(
+        """^https?://(?:www\.)?github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/blob/([^/]+)/(.+)$""",
+        RegexOption.IGNORE_CASE,
+      )
+    val blobMatch = ghBlobRegex.matchEntire(normalized)
+    if (blobMatch != null) {
+      val owner = blobMatch.groupValues[1]
+      val repo = blobMatch.groupValues[2].removeSuffix(".git")
+      val branch = blobMatch.groupValues[3]
+      val path = blobMatch.groupValues[4]
+      return "https://raw.githubusercontent.com/$owner/$repo/$branch/$path"
     }
     return normalized
   }
@@ -141,7 +160,7 @@ object AppUpdateManager {
   ): AppUpdateState {
     val normalized = normalizeUpdateCheckUrl(rawUpdateCheckUrl)
     val checkUrl =
-      if (normalized.contains(LEGACY_BROKEN_UPDATE_HOST_PATH, ignoreCase = true)) {
+      if (isLegacyDefaultUrl(normalized)) {
         DEFAULT_HIDDEN_UPDATE_URL
       } else {
         normalized

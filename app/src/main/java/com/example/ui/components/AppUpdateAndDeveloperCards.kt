@@ -328,22 +328,32 @@ fun AppUpdateCard(
             color = StatusError.copy(alpha = 0.10f),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Row(
+            Column(
               modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(8.dp),
+              verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Icon(
-                imageVector = Icons.Rounded.Warning,
-                contentDescription = null,
-                tint = StatusError,
-                modifier = Modifier.size(18.dp),
-              )
-              Text(
-                text = String.format(strings.updateCheckFailedToastFormat, updateState.message),
-                style = MaterialTheme.typography.bodySmall,
-                color = StatusError,
-              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Rounded.Warning,
+                  contentDescription = null,
+                  tint = StatusError,
+                  modifier = Modifier.size(18.dp),
+                )
+                Text(
+                  text = String.format(strings.updateCheckFailedToastFormat, updateState.message),
+                  style = MaterialTheme.typography.bodySmall,
+                  color = StatusError,
+                )
+              }
+              TextButton(
+                onClick = { showConfigDialog = true },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("btn_configure_update_url_on_error"),
+              ) {
+                Text(strings.updateConfigureUrlBtn)
+              }
             }
           }
         }

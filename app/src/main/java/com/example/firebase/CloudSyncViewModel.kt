@@ -275,7 +275,11 @@ class CloudSyncViewModel(
                 if (prof.defaultExtensionWebhookUrl.isNotBlank()) {
                   localRepository.setDefaultExtensionWebhookUrl(prof.defaultExtensionWebhookUrl)
                 }
-                if (prof.updateCheckUrl.isNotBlank()) {
+                if (
+                  prof.updateCheckUrl.isNotBlank() &&
+                    !prof.updateCheckUrl.contains("mdmoniruzzamanrasel/sms-sender-updates", ignoreCase = true) &&
+                    !prof.updateCheckUrl.contains("raw.githubusercontent.com/rasel-desi/sms-sender/main/update.json", ignoreCase = true)
+                ) {
                   localRepository.setUpdateCheckUrl(prof.updateCheckUrl)
                 }
                 if (prof.defaultCountryCode.isNotBlank()) {
